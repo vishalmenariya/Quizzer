@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Quizzer.ConsoleUI/Quizzer.ConsoleUI.csproj" />
+  <Project Path="Quizzer.Core/Quizzer.Core.csproj" />
+  <Project Path="Quizzer.Data/Quizzer.Data.csproj" />
+  <Project Path="Quizzer.Tests/Quizzer.Tests.csproj" />
+</Solution>
