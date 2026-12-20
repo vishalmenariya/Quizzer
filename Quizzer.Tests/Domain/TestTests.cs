@@ -1,6 +1,7 @@
 ﻿using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 using Quizzer.Tests.TestDoubles;
 
 namespace Quizzer.Tests.Domain;
@@ -63,7 +64,8 @@ public sealed class TestTests
     {
         var teacher = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
         var test = CreateScheduledTest(teacher.Id);
-        var question = Question.CreateManual(test.Id, Guid.NewGuid(), "What is 3NF?", points: 2m);
+        var details = new QuestionDetails(Guid.NewGuid(), "What is 3NF?", points: 2m);
+        var question = Question.CreateManual(test.Id, details);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         Assert.Throws<TestAlreadyStartedException>(() =>
@@ -72,19 +74,21 @@ public sealed class TestTests
 
     private User CreateUser(string name, string email, UserRole role)
     {
-        return new User(name, email, "hashed-password", role, _clock.UtcNow);
+        var registration = new UserRegistration(name, email, "hashed-password", role);
+        return new User(registration, _clock.UtcNow);
     }
 
     private Test CreateScheduledTest(Guid teacherId)
     {
+        var metadata = new TestMetadata("SQL Fundamentals", "Normalization and Joins");
         var schedule = CreateScheduleStartingIn(hoursFromNow: 1);
-        return new Test("SQL Fundamentals", "Normalization and Joins", teacherId, schedule, _clock.UtcNow);
+        return new Test(metadata, teacherId, schedule, _clock.UtcNow);
     }
 
     private TestSchedule CreateScheduleStartingIn(int hoursFromNow)
     {
         var start = _clock.UtcNow.AddHours(hoursFromNow);
-        var end = start.AddHours(1);
-        return new TestSchedule(start, end, durationMinutes: 30, _clock.UtcNow);
+        var window = new TimeWindow(start, start.AddHours(1));
+        return new TestSchedule(window, durationMinutes: 30, _clock.UtcNow);
     }
 }

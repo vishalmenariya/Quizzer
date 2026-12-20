@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.Entities;
+﻿using Quizzer.Core.ValueObjects;
+
+namespace Quizzer.Core.Entities;
 
 public sealed class StudentAnswer
 {
@@ -16,31 +18,38 @@ public sealed class StudentAnswer
     {
     }
 
-    private StudentAnswer(Guid attemptId, Guid questionId, Guid? selectedOptionId, DateTime answeredAtUtc)
+    private StudentAnswer(AnswerTarget target, Guid? selectedOptionId, DateTime answeredAtUtc)
     {
+        ArgumentNullException.ThrowIfNull(target);
+
         Id = Guid.NewGuid();
-        AttemptId = attemptId;
-        QuestionId = questionId;
+        AttemptId = target.AttemptId;
+        QuestionId = target.QuestionId;
         SelectedOptionId = selectedOptionId;
         AnsweredAtUtc = answeredAtUtc;
     }
 
     public static StudentAnswer RecordSelection(
-        Guid attemptId,
-        Guid questionId,
+        AnswerTarget target,
         Guid selectedOptionId,
         DateTime answeredAtUtc)
     {
-        return new StudentAnswer(attemptId, questionId, selectedOptionId, answeredAtUtc);
+        if (selectedOptionId == Guid.Empty)
+            throw new ArgumentException("Selected option ID cannot be empty.", nameof(selectedOptionId));
+
+        return new StudentAnswer(target, selectedOptionId, answeredAtUtc);
     }
 
-    public static StudentAnswer RecordSkipped(Guid attemptId, Guid questionId, DateTime answeredAtUtc)
+    public static StudentAnswer RecordSkipped(AnswerTarget target, DateTime answeredAtUtc)
     {
-        return new StudentAnswer(attemptId, questionId, selectedOptionId: null, answeredAtUtc);
+        return new StudentAnswer(target, selectedOptionId: null, answeredAtUtc);
     }
 
     public void ChangeSelection(Guid newOptionId, DateTime answeredAtUtc)
     {
+        if (newOptionId == Guid.Empty)
+            throw new ArgumentException("Selected option ID cannot be empty.", nameof(newOptionId));
+
         SelectedOptionId = newOptionId;
         AnsweredAtUtc = answeredAtUtc;
     }

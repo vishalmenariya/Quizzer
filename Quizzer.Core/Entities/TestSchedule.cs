@@ -1,5 +1,6 @@
 ﻿using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -13,12 +14,13 @@ public sealed class TestSchedule
     {
     }
 
-    public TestSchedule(DateTime startTimeUtc, DateTime endTimeUtc, int durationMinutes, DateTime currentUtc)
+    public TestSchedule(TimeWindow window, int durationMinutes, DateTime currentUtc)
     {
-        EnsureValidWindow(startTimeUtc, endTimeUtc, durationMinutes, currentUtc);
+        ArgumentNullException.ThrowIfNull(window);
+        EnsureValidSchedule(window, durationMinutes, currentUtc);
 
-        StartTimeUtc = startTimeUtc;
-        EndTimeUtc = endTimeUtc;
+        StartTimeUtc = window.StartUtc;
+        EndTimeUtc = window.EndUtc;
         DurationMinutes = durationMinutes;
     }
 
@@ -43,22 +45,18 @@ public sealed class TestSchedule
         return durationDeadline < EndTimeUtc ? durationDeadline : EndTimeUtc;
     }
 
-    private static void EnsureValidWindow(
-        DateTime startUtc,
-        DateTime endUtc,
+    private static void EnsureValidSchedule(
+        TimeWindow window,
         int durationMinutes,
         DateTime currentUtc)
     {
-        if (startUtc <= currentUtc)
+        if (window.StartUtc <= currentUtc)
             throw new InvalidTestScheduleException("Test start time must be in the future.");
-
-        if (endUtc <= startUtc)
-            throw new InvalidTestScheduleException("Test end time must be after start time.");
 
         if (durationMinutes <= 0)
             throw new InvalidTestScheduleException("Test duration must be greater than zero.");
 
-        if ((endUtc - startUtc).TotalMinutes < durationMinutes)
+        if (window.TotalMinutes < durationMinutes)
             throw new InvalidTestScheduleException("Test window cannot be shorter than the duration.");
     }
 }

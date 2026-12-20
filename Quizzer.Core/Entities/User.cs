@@ -1,4 +1,5 @@
 ﻿using Quizzer.Core.Enums;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -16,17 +17,15 @@ public sealed class User
     {
     }
 
-    public User(string name, string email, string passwordHash, UserRole role, DateTime createdAtUtc)
+    public User(UserRegistration registration, DateTime createdAtUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(email);
-        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        ArgumentNullException.ThrowIfNull(registration);
 
         Id = Guid.NewGuid();
-        Name = name.Trim();
-        Email = NormalizeEmail(email);
-        PasswordHash = passwordHash;
-        Role = role;
+        Name = registration.Name;
+        Email = registration.Email;
+        PasswordHash = registration.PasswordHash;
+        Role = registration.Role;
         IsActive = true;
         CreatedAtUtc = createdAtUtc;
     }

@@ -1,5 +1,6 @@
 ﻿using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -22,14 +23,17 @@ public sealed class Test
     {
     }
 
-    public Test(string title, string description, Guid teacherId, TestSchedule schedule, DateTime createdAtUtc)
+    public Test(TestMetadata metadata, Guid teacherId, TestSchedule schedule, DateTime createdAtUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(schedule);
 
+        if (teacherId == Guid.Empty)
+            throw new ArgumentException("Teacher ID cannot be empty.", nameof(teacherId));
+
         Id = Guid.NewGuid();
-        Title = title.Trim();
-        Description = (description ?? string.Empty).Trim();
+        Title = metadata.Title;
+        Description = metadata.Description;
         CreatedByTeacherId = teacherId;
         Schedule = schedule;
         CreatedAtUtc = createdAtUtc;
@@ -37,13 +41,13 @@ public sealed class Test
 
     public TestStatus GetStatus(DateTime currentUtc) => Schedule.DetermineStatusAt(currentUtc);
 
-    public void UpdateMetadata(string newTitle, string newDescription, User actor, DateTime currentUtc)
+    public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newTitle);
+        ArgumentNullException.ThrowIfNull(newMetadata);
         EnsureCanModify(actor, currentUtc);
 
-        Title = newTitle.Trim();
-        Description = (newDescription ?? string.Empty).Trim();
+        Title = newMetadata.Title;
+        Description = newMetadata.Description;
     }
 
     public void Reschedule(TestSchedule newSchedule, User actor, DateTime currentUtc)

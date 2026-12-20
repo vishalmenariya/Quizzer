@@ -15,6 +15,9 @@ public sealed class Option
 
     private Option(Guid questionId, string optionText, bool isCorrect)
     {
+        if (questionId == Guid.Empty)
+            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+
         ArgumentException.ThrowIfNullOrWhiteSpace(optionText);
 
         Id = Guid.NewGuid();

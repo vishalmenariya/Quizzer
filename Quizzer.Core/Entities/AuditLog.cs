@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.Entities;
+﻿using Quizzer.Core.ValueObjects;
+
+namespace Quizzer.Core.Entities;
 
 public sealed class AuditLog
 {
@@ -16,44 +18,26 @@ public sealed class AuditLog
     {
     }
 
-    private AuditLog(
-        Guid? actorId,
-        string action,
-        string entityType,
-        Guid entityId,
-        string details,
-        DateTime timestampUtc)
+    private AuditLog(Guid? actorId, AuditEvent auditEvent, DateTime timestampUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(action);
-        ArgumentException.ThrowIfNullOrWhiteSpace(entityType);
+        ArgumentNullException.ThrowIfNull(auditEvent);
 
         Id = Guid.NewGuid();
         ActorId = actorId;
-        Action = action.Trim();
-        EntityType = entityType.Trim();
-        EntityId = entityId;
-        Details = (details ?? string.Empty).Trim();
+        Action = auditEvent.Action;
+        EntityType = auditEvent.EntityType;
+        EntityId = auditEvent.EntityId;
+        Details = auditEvent.Details;
         TimestampUtc = timestampUtc;
     }
 
-    public static AuditLog ForUser(
-        Guid actorId,
-        string action,
-        string entityType,
-        Guid entityId,
-        string details,
-        DateTime timestampUtc)
+    public static AuditLog ForUser(Guid actorId, AuditEvent auditEvent, DateTime timestampUtc)
     {
-        return new AuditLog(actorId, action, entityType, entityId, details, timestampUtc);
+        return new AuditLog(actorId, auditEvent, timestampUtc);
     }
 
-    public static AuditLog ForSystem(
-        string action,
-        string entityType,
-        Guid entityId,
-        string details,
-        DateTime timestampUtc)
+    public static AuditLog ForSystem(AuditEvent auditEvent, DateTime timestampUtc)
     {
-        return new AuditLog(actorId: null, action, entityType, entityId, details, timestampUtc);
+        return new AuditLog(actorId: null, auditEvent, timestampUtc);
     }
 }

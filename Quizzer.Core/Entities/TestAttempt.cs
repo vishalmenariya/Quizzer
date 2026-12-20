@@ -25,6 +25,12 @@ public sealed class TestAttempt
 
     public TestAttempt(Guid testId, Guid studentId, DateTime startedAtUtc)
     {
+        if (testId == Guid.Empty)
+            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+
+        if (studentId == Guid.Empty)
+            throw new ArgumentException("Student ID cannot be empty.", nameof(studentId));
+
         Id = Guid.NewGuid();
         TestId = testId;
         StudentId = studentId;
@@ -46,6 +52,9 @@ public sealed class TestAttempt
     {
         if (Status != AttemptStatus.InProgress)
             throw new AttemptAlreadyFinalizedException(Id);
+
+        if (submittedAtUtc < StartedAtUtc)
+            throw new ArgumentException("Submission time cannot be earlier than start time.", nameof(submittedAtUtc));
 
         Score = finalScore;
         SubmittedAtUtc = submittedAtUtc;

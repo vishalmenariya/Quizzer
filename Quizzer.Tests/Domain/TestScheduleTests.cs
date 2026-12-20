@@ -1,6 +1,7 @@
 ﻿using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 using Quizzer.Tests.TestDoubles;
 
 namespace Quizzer.Tests.Domain;
@@ -12,31 +13,30 @@ public sealed class TestScheduleTests
     [Fact]
     public void Constructor_StartTimeInPast_ThrowsInvalidTestScheduleException()
     {
-        var pastStart = _clock.UtcNow.AddMinutes(-5);
-        var end = _clock.UtcNow.AddHours(1);
+        var window = new TimeWindow(_clock.UtcNow.AddMinutes(-5), _clock.UtcNow.AddHours(1));
 
         Assert.Throws<InvalidTestScheduleException>(() =>
-            new TestSchedule(pastStart, end, durationMinutes: 30, _clock.UtcNow));
+            new TestSchedule(window, durationMinutes: 30, _clock.UtcNow));
     }
 
     [Fact]
-    public void Constructor_EndTimeBeforeStartTime_ThrowsInvalidTestScheduleException()
+    public void Constructor_NonPositiveDuration_ThrowsInvalidTestScheduleException()
     {
-        var start = _clock.UtcNow.AddHours(2);
-        var end = _clock.UtcNow.AddHours(1);
+        var start = _clock.UtcNow.AddHours(1);
+        var window = new TimeWindow(start, start.AddHours(1));
 
         Assert.Throws<InvalidTestScheduleException>(() =>
-            new TestSchedule(start, end, durationMinutes: 30, _clock.UtcNow));
+            new TestSchedule(window, durationMinutes: 0, _clock.UtcNow));
     }
 
     [Fact]
     public void Constructor_WindowShorterThanDuration_ThrowsInvalidTestScheduleException()
     {
         var start = _clock.UtcNow.AddHours(1);
-        var end = start.AddMinutes(20);
+        var window = new TimeWindow(start, start.AddMinutes(20));
 
         Assert.Throws<InvalidTestScheduleException>(() =>
-            new TestSchedule(start, end, durationMinutes: 30, _clock.UtcNow));
+            new TestSchedule(window, durationMinutes: 30, _clock.UtcNow));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class TestScheduleTests
     private TestSchedule CreateUpcomingSchedule()
     {
         var start = _clock.UtcNow.AddHours(1);
-        var end = start.AddHours(1);
-        return new TestSchedule(start, end, durationMinutes: 30, _clock.UtcNow);
+        var window = new TimeWindow(start, start.AddHours(1));
+        return new TestSchedule(window, durationMinutes: 30, _clock.UtcNow);
     }
 }

@@ -1,4 +1,4 @@
-﻿using Quizzer.Core.Exceptions;
+﻿using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -21,48 +21,40 @@ public sealed class Question
     {
     }
 
-    private Question(Guid testId, Guid topicId, string questionText, decimal points, bool isAiGenerated)
+    private Question(Guid testId, QuestionDetails details, bool isAiGenerated)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(questionText);
-        EnsureValidPoints(points);
+        ArgumentNullException.ThrowIfNull(details);
 
         Id = Guid.NewGuid();
         TestId = testId;
-        TopicId = topicId;
-        QuestionText = questionText.Trim();
-        Points = points;
+        TopicId = details.TopicId;
+        QuestionText = details.Text;
+        Points = details.Points;
         IsAiGenerated = isAiGenerated;
     }
 
-    public static Question CreateManual(Guid testId, Guid topicId, string questionText, decimal points)
+    public static Question CreateManual(Guid testId, QuestionDetails details)
     {
-        return new Question(testId, topicId, questionText, points, isAiGenerated: false);
+        return new Question(testId, details, isAiGenerated: false);
     }
 
-    public static Question CreateAiGenerated(Guid testId, Guid topicId, string questionText, decimal points)
+    public static Question CreateAiGenerated(Guid testId, QuestionDetails details)
     {
-        return new Question(testId, topicId, questionText, points, isAiGenerated: true);
+        return new Question(testId, details, isAiGenerated: true);
     }
 
-    public void UpdateDetails(string newText, decimal newPoints, Guid newTopicId)
+    public void UpdateDetails(QuestionDetails newDetails)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newText);
-        EnsureValidPoints(newPoints);
+        ArgumentNullException.ThrowIfNull(newDetails);
 
-        QuestionText = newText.Trim();
-        Points = newPoints;
-        TopicId = newTopicId;
+        TopicId = newDetails.TopicId;
+        QuestionText = newDetails.Text;
+        Points = newDetails.Points;
     }
 
     public void AddOption(Option option)
     {
         ArgumentNullException.ThrowIfNull(option);
         _options.Add(option);
-    }
-
-    private static void EnsureValidPoints(decimal points)
-    {
-        if (points <= 0)
-            throw new InvalidQuestionException("Question points must be greater than zero.");
     }
 }
