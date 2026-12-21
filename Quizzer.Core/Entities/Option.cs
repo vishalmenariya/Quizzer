@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.Entities;
 
 public sealed class Option
 {
@@ -18,11 +20,9 @@ public sealed class Option
         if (questionId == Guid.Empty)
             throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(optionText);
-
         Id = Guid.NewGuid();
         QuestionId = questionId;
-        OptionText = optionText.Trim();
+        OptionText = InputValidator.ValidateRequiredText(optionText, maxLength: 500, nameof(optionText));
         IsCorrect = isCorrect;
     }
 
@@ -38,8 +38,7 @@ public sealed class Option
 
     public void UpdateText(string newText)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newText);
-        OptionText = newText.Trim();
+        OptionText = InputValidator.ValidateRequiredText(newText, maxLength: 500, nameof(newText));
     }
 
     public void MarkAsCorrect()

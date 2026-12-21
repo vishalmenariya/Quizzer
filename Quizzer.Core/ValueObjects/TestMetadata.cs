@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record TestMetadata
 {
@@ -7,9 +9,7 @@ public sealed record TestMetadata
 
     public TestMetadata(string title, string description = "")
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-
-        Title = title.Trim();
-        Description = (description ?? string.Empty).Trim();
+        Title = InputValidator.ValidateTestTitle(title);
+        Description = InputValidator.ValidateTestDescription(description);
     }
 }

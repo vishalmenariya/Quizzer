@@ -1,20 +1,25 @@
-﻿using Quizzer.Core.Exceptions;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Exceptions;
 
 namespace Quizzer.Core.ValueObjects;
 
 public sealed record QuestionDetails
 {
+    private const int MaxTextLength = 1000;
+
     public Guid TopicId { get; }
     public string Text { get; }
     public decimal Points { get; }
 
     public QuestionDetails(Guid topicId, string text, decimal points)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (topicId == Guid.Empty)
+            throw new ArgumentException("Topic ID cannot be empty.", nameof(topicId));
+
         EnsureValidPoints(points);
 
         TopicId = topicId;
-        Text = text.Trim();
+        Text = InputValidator.ValidateRequiredText(text, MaxTextLength, nameof(text));
         Points = points;
     }
 

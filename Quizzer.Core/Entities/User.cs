@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Enums;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Enums;
 using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
@@ -32,8 +33,7 @@ public sealed class User
 
     public void UpdateName(string newName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
-        Name = newName.Trim();
+        Name = InputValidator.ValidateName(newName, nameof(newName));
     }
 
     public void UpdatePasswordHash(string newPasswordHash)
@@ -59,7 +59,6 @@ public sealed class User
 
     public static string NormalizeEmail(string email)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(email);
-        return email.Trim().ToLowerInvariant();
+        return InputValidator.ValidateAndNormalizeEmail(email, nameof(email));
     }
 }

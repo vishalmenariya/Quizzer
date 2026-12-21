@@ -1,0 +1,47 @@
+﻿using Quizzer.ConsoleUI.Helpers;
+using Quizzer.Core.Entities;
+
+namespace Quizzer.ConsoleUI.Menus;
+
+public sealed class TeacherMenu
+{
+    private readonly ProfileMenu _profileMenu;
+
+    public TeacherMenu(ProfileMenu profileMenu)
+    {
+        _profileMenu = profileMenu;
+    }
+
+    public async Task ShowAsync(User teacher)
+    {
+        while (true)
+        {
+            ConsolePrompt.PrintHeader($"TEACHER DASHBOARD - {teacher.Name}");
+            Console.WriteLine("1. Manage Tests & Manual Questions (Coming in M3)");
+            Console.WriteLine("2. View Test Reports & Accuracy (Coming in M5)");
+            Console.WriteLine("3. Generate Questions with AI (Coming in M7)");
+            Console.WriteLine("4. Profile & Security");
+            Console.WriteLine("0. Logout");
+
+            var choice = ConsolePrompt.ReadLine("Select an option");
+            switch (choice)
+            {
+                case "1":
+                case "2":
+                case "3":
+                    ConsolePrompt.PrintInfo("This module will be enabled in an upcoming milestone.");
+                    ConsolePrompt.Pause();
+                    break;
+                case "4":
+                    await _profileMenu.ShowAsync(teacher);
+                    break;
+                case "0":
+                    ConsolePrompt.PrintInfo("Logged out.");
+                    return;
+                default:
+                    ConsolePrompt.PrintError("Invalid option.");
+                    break;
+            }
+        }
+    }
+}

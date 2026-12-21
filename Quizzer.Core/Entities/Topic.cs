@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.Entities;
 
 public sealed class Topic
 {
@@ -13,17 +15,14 @@ public sealed class Topic
 
     public Topic(string name, DateTime createdAtUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
         Id = Guid.NewGuid();
-        Name = name.Trim();
-        NormalizedName = Normalize(name);
+        Name = InputValidator.ValidateTopicName(name);
+        NormalizedName = Name.ToUpperInvariant();
         CreatedAtUtc = createdAtUtc;
     }
 
     public static string Normalize(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return name.Trim().ToUpperInvariant();
+        return InputValidator.ValidateTopicName(name).ToUpperInvariant();
     }
 }

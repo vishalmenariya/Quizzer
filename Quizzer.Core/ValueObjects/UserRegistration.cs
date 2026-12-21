@@ -1,4 +1,4 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
 using Quizzer.Core.Enums;
 
 namespace Quizzer.Core.ValueObjects;
@@ -12,12 +12,13 @@ public sealed record UserRegistration
 
     public UserRegistration(string name, string email, string passwordHash, UserRole role)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(email);
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
 
-        Name = name.Trim();
-        Email = User.NormalizeEmail(email);
+        if (!Enum.IsDefined(role))
+            throw new ArgumentOutOfRangeException(nameof(role), "Invalid user role.");
+
+        Name = InputValidator.ValidateName(name);
+        Email = InputValidator.ValidateAndNormalizeEmail(email);
         PasswordHash = passwordHash;
         Role = role;
     }
