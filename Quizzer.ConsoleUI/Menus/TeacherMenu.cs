@@ -6,10 +6,12 @@ namespace Quizzer.ConsoleUI.Menus;
 public sealed class TeacherMenu
 {
     private readonly ProfileMenu _profileMenu;
+    private readonly TeacherTestMenu _teacherTestMenu;
 
-    public TeacherMenu(ProfileMenu profileMenu)
+    public TeacherMenu(ProfileMenu profileMenu, TeacherTestMenu teacherTestMenu)
     {
         _profileMenu = profileMenu;
+        _teacherTestMenu = teacherTestMenu;
     }
 
     public async Task ShowAsync(User teacher)
@@ -17,7 +19,7 @@ public sealed class TeacherMenu
         while (true)
         {
             ConsolePrompt.PrintHeader($"TEACHER DASHBOARD - {teacher.Name}");
-            Console.WriteLine("1. Manage Tests & Manual Questions (Coming in M3)");
+            Console.WriteLine("1. Manage Tests & Manual Questions");
             Console.WriteLine("2. View Test Reports & Accuracy (Coming in M5)");
             Console.WriteLine("3. Generate Questions with AI (Coming in M7)");
             Console.WriteLine("4. Profile & Security");
@@ -27,6 +29,8 @@ public sealed class TeacherMenu
             switch (choice)
             {
                 case "1":
+                    await _teacherTestMenu.ShowAsync(teacher);
+                    break;
                 case "2":
                 case "3":
                     ConsolePrompt.PrintInfo("This module will be enabled in an upcoming milestone.");

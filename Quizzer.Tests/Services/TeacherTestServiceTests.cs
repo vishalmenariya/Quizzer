@@ -1,0 +1,226 @@
+﻿using Quizzer.Core.Entities;
+using Quizzer.Core.Enums;
+using Quizzer.Core.Exceptions;
+using Quizzer.Core.Services;
+using Quizzer.Core.ValueObjects;
+using Quizzer.Tests.TestDoubles;
+
+namespace Quizzer.Tests.Services;
+
+public sealed class TeacherTestServiceTests
+{
+    private static readonly DateTime NowUtc = new(2026, 12, 23, 8, 0, 0, DateTimeKind.Utc);
+
+    private readonly InMemoryTestRepository _tests = new();
+    private readonly InMemoryTopicRepository _topics = new();
+    private readonly InMemoryUserRepository _users = new();
+    private readonly SpyAuditService _audit = new();
+    private readonly FakeClock _clock = new(NowUtc);
+    private readonly TeacherTestService _service;
+
+    public TeacherTestServiceTests()
+    {
+        _service = new TeacherTestService(_tests, _topics, _users, _audit, _clock);
+    }
+
+    [Fact]
+    public async Task CreateTopicAsync_ValidTopic_CreatesAndAudits()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+
+        var topic = await _service.CreateTopicAsync("ASP.NET Core", teacher.Id);
+
+        Assert.Equal("ASP.NET CORE", topic.NormalizedName);
+        Assert.Equal("TOPIC_CREATED", _audit.Recorded.Single().Event.Action);
+    }
+
+    [Fact]
+    public async Task CreateTopicAsync_DuplicateCaseInsensitive_ThrowsDuplicateTopicException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        await _service.CreateTopicAsync("C#", teacher.Id);
+
+        await Assert.ThrowsAsync<DuplicateTopicException>(() =>
+            _service.CreateTopicAsync("c#", teacher.Id));
+    }
+
+    [Fact]
+    public async Task CreateTopicAsync_ByStudent_ThrowsUnauthorizedRoleException()
+    {
+        var student = await SeedUserAsync("student@quizzer.com", UserRole.Student);
+
+        await Assert.ThrowsAsync<UnauthorizedRoleException>(() =>
+            _service.CreateTopicAsync("SQL", student.Id));
+    }
+
+    [Fact]
+    public async Task CreateTestAsync_FutureSchedule_CreatesAndAudits()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var schedule = CreateSchedule(NowUtc.AddHours(2), NowUtc.AddHours(4), 60);
+        var request = new CreateTestRequest(teacher.Id, new TestMetadata("SQL Fundamentals"), schedule);
+
+        var test = await _service.CreateTestAsync(request);
+
+        Assert.Equal("SQL Fundamentals", test.Title);
+        Assert.Equal(teacher.Id, test.CreatedByTeacherId);
+        Assert.Equal("TEST_CREATED", _audit.Recorded.Single().Event.Action);
+    }
+
+    [Fact]
+    public async Task CreateTestAsync_StartedSchedule_ThrowsInvalidTestScheduleException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var schedule = CreateSchedule(NowUtc.AddMinutes(-10), NowUtc.AddHours(1), 30, NowUtc.AddHours(-1));
+        var request = new CreateTestRequest(teacher.Id, new TestMetadata("Past Test"), schedule);
+
+        await Assert.ThrowsAsync<InvalidTestScheduleException>(() =>
+            _service.CreateTestAsync(request));
+    }
+
+    [Fact]
+    public async Task GetTestDetailsAsync_ByDifferentTeacher_ThrowsUnauthorizedTestAccessException()
+    {
+        var owner = await SeedUserAsync("owner@quizzer.com", UserRole.Teacher);
+        var otherTeacher = await SeedUserAsync("other@quizzer.com", UserRole.Teacher);
+        var test = await CreateFutureTestAsync(owner.Id);
+
+        await Assert.ThrowsAsync<UnauthorizedTestAccessException>(() =>
+            _service.GetTestDetailsAsync(test.Id, otherTeacher.Id));
+    }
+
+    [Fact]
+    public async Task UpdateTestMetadataAsync_ByAdmin_Succeeds()
+    {
+        var owner = await SeedUserAsync("owner@quizzer.com", UserRole.Teacher);
+        var admin = await SeedUserAsync("admin@quizzer.com", UserRole.Admin);
+        var test = await CreateFutureTestAsync(owner.Id);
+
+        var request = new UpdateTestMetadataRequest(test.Id, admin.Id, new TestMetadata("Updated Title"));
+        await _service.UpdateTestMetadataAsync(request);
+
+        Assert.Equal("Updated Title", test.Title);
+    }
+
+    [Fact]
+    public async Task AddManualQuestionAsync_ValidRequest_AddsQuestionAndOptions()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var topic = await _service.CreateTopicAsync("C#", teacher.Id);
+        var test = await CreateFutureTestAsync(teacher.Id);
+
+        var details = new QuestionDetails(topic.Id, "Which keyword prevents inheritance?", 2.5m);
+        var options = new[]
+        {
+            new OptionInput("sealed", isCorrect: true),
+            new OptionInput("virtual", isCorrect: false),
+            new OptionInput("abstract", isCorrect: false)
+        };
+
+        var question = await _service.AddManualQuestionAsync(
+            new AddManualQuestionRequest(test.Id, teacher.Id, details, options));
+
+        Assert.False(question.IsAiGenerated);
+        Assert.Equal(3, question.Options.Count);
+        Assert.Single(test.Questions);
+    }
+
+    [Fact]
+    public void AddManualQuestionRequest_MultipleCorrectOptions_ThrowsInvalidQuestionException()
+    {
+        var details = new QuestionDetails(Guid.NewGuid(), "Sample question?", 1m);
+        var options = new[]
+        {
+            new OptionInput("A", isCorrect: true),
+            new OptionInput("B", isCorrect: true)
+        };
+
+        Assert.Throws<InvalidQuestionException>(() =>
+            new AddManualQuestionRequest(Guid.NewGuid(), Guid.NewGuid(), details, options));
+    }
+
+    [Fact]
+    public async Task AddManualQuestionAsync_AfterTestStarts_ThrowsTestAlreadyStartedException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var topic = await _service.CreateTopicAsync("C#", teacher.Id);
+        var test = await CreateFutureTestAsync(teacher.Id);
+        _clock.AdvanceBy(TimeSpan.FromHours(3));
+
+        var details = new QuestionDetails(topic.Id, "Late question?", 1m);
+        var options = new[]
+        {
+            new OptionInput("Yes", isCorrect: true),
+            new OptionInput("No", isCorrect: false)
+        };
+
+        await Assert.ThrowsAsync<TestAlreadyStartedException>(() =>
+            _service.AddManualQuestionAsync(new AddManualQuestionRequest(test.Id, teacher.Id, details, options)));
+    }
+
+    [Fact]
+    public async Task RemoveQuestionAsync_BeforeStart_RemovesQuestion()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var topic = await _service.CreateTopicAsync("SQL", teacher.Id);
+        var test = await CreateFutureTestAsync(teacher.Id);
+        var question = await _service.AddManualQuestionAsync(new AddManualQuestionRequest(
+            test.Id,
+            teacher.Id,
+            new QuestionDetails(topic.Id, "What does DISTINCT do?", 1m),
+            new[]
+            {
+                new OptionInput("Removes duplicates", isCorrect: true),
+                new OptionInput("Sorts rows", isCorrect: false)
+            }));
+
+        await _service.RemoveQuestionAsync(new RemoveQuestionRequest(test.Id, question.Id, teacher.Id));
+
+        Assert.Empty(test.Questions);
+    }
+
+    [Fact]
+    public async Task ArchiveTestAsync_WhileLive_ThrowsTestAlreadyStartedException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var test = await CreateFutureTestAsync(teacher.Id);
+        _clock.AdvanceBy(TimeSpan.FromHours(2.5));
+
+        await Assert.ThrowsAsync<TestAlreadyStartedException>(() =>
+            _service.ArchiveTestAsync(test.Id, teacher.Id));
+    }
+
+    [Fact]
+    public async Task ArchiveTestAsync_WhenScheduled_ArchivesAndHidesFromDefaultList()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var test = await CreateFutureTestAsync(teacher.Id);
+
+        await _service.ArchiveTestAsync(test.Id, teacher.Id);
+
+        Assert.True(test.IsArchived);
+        Assert.Empty(await _service.GetTestsByTeacherAsync(teacher.Id, includeArchived: false));
+        Assert.Single(await _service.GetTestsByTeacherAsync(teacher.Id, includeArchived: true));
+    }
+
+    private async Task<User> SeedUserAsync(string email, UserRole role)
+    {
+        var registration = new UserRegistration("Test User", email, "HASH:Pass@123", role);
+        var user = new User(registration, _clock.UtcNow);
+        await _users.AddAsync(user);
+        return user;
+    }
+
+    private Task<Test> CreateFutureTestAsync(Guid teacherId)
+    {
+        var schedule = CreateSchedule(NowUtc.AddHours(2), NowUtc.AddHours(4), 60);
+        return _service.CreateTestAsync(new CreateTestRequest(teacherId, new TestMetadata("C# Basics"), schedule));
+    }
+
+    // Confirm parameter order matches Quizzer.Core/ValueObjects/TestSchedule.cs.
+    private TestSchedule CreateSchedule(DateTime startUtc, DateTime endUtc, int durationMinutes, DateTime? referenceUtc = null)
+    {
+        var window = new TimeWindow(startUtc, endUtc);
+        return new TestSchedule(window, durationMinutes, referenceUtc ?? _clock.UtcNow);
+    }
+}

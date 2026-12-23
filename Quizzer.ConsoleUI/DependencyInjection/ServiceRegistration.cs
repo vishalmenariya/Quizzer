@@ -42,6 +42,15 @@ public static class ServiceRegistration
         services.AddScoped<AdminMenu>();
         services.AddScoped<QuizzerApp>();
 
+        services.AddScoped<ITopicRepository, TopicRepository>();
+        services.AddScoped<ITestRepository, TestRepository>();
+
+
+        services.AddScoped<ITeacherTestService, TeacherTestService>();
+
+        services.AddScoped<TeacherTestMenu>();
+
+
         return services;
     }
 }

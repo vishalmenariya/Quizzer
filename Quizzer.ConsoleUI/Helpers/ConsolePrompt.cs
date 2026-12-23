@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using Quizzer.Core.Common;
+using System.Text;
 
 namespace Quizzer.ConsoleUI.Helpers;
 
@@ -97,6 +98,12 @@ public static class ConsolePrompt
     public static string ReadValidatedPassword(string label, Func<string, string> validator)
     {
         return ReadUntilValid(label, ReadPassword, validator);
+    }
+
+    public static string ReadNewPassword(string label = "Password")
+    {
+        PrintInfo("Password rule: 8-64 chars with uppercase, lowercase, digit, special char, and no spaces.");
+        return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
     }
 
     private static string ReadUntilValid(

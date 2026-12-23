@@ -66,6 +66,16 @@ public sealed class Test
         _questions.Add(question);
     }
 
+    public void RemoveQuestion(Guid questionId, User actor, DateTime currentUtc)
+    {
+        EnsureCanModify(actor, currentUtc);
+
+        var question = _questions.FirstOrDefault(q => q.Id == questionId)
+            ?? throw new QuestionNotFoundException(questionId);
+
+        _questions.Remove(question);
+    }
+
     public void Archive()
     {
         IsArchived = true;
