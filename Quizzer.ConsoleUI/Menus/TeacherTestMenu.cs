@@ -71,11 +71,11 @@ public sealed class TeacherTestMenu
             PrintTopics(topics);
 
         Console.WriteLine();
-        var input = ConsolePrompt.ReadLine("Enter a new topic name (or press Enter to go back)");
-        if (string.IsNullOrWhiteSpace(input))
-            return;
+        ConsolePrompt.PrintCancelHint();
+        var validName = ConsolePrompt.ReadValidated(
+            "New topic name",
+            v => InputValidator.ValidateTopicName(v));
 
-        var validName = InputValidator.ValidateTopicName(input);
         var created = await _testService.CreateTopicAsync(teacher.Id, validName);
         ConsolePrompt.PrintSuccess($"Topic '{created.Name}' created.");
     }
@@ -83,6 +83,8 @@ public sealed class TeacherTestMenu
     private async Task CreateTestAsync(User teacher)
     {
         ConsolePrompt.PrintHeader("CREATE TEST");
+        ConsolePrompt.PrintCancelHint();
+
         var metadata = ReadTestMetadata();
         var schedule = ReadTestSchedule();
 
@@ -192,14 +194,25 @@ public sealed class TeacherTestMenu
 
         ConsolePrompt.PrintHeader("SELECT A TEST");
         PrintTests(tests);
+        ConsolePrompt.PrintCancelHint();
 
-        var index = ReadIndexInRange("Test number (0 to cancel)", 0, tests.Count);
-        return index == 0 ? null : tests[index - 1];
+        try
+        {
+            var index = ReadIndexInRange("Test number (0 to cancel)", 0, tests.Count);
+            return index == 0 ? null : tests[index - 1];
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return null;
+        }
     }
 
     private async Task AddQuestionAsync(Test test, User teacher)
     {
         ConsolePrompt.PrintHeader($"ADD QUESTION - {test.Title}");
+        ConsolePrompt.PrintCancelHint();
+
         var topic = await SelectTopicAsync();
         if (topic is null)
             return;
@@ -220,6 +233,7 @@ public sealed class TeacherTestMenu
 
     private async Task UpdateQuestionAsync(Test test, User teacher)
     {
+        ConsolePrompt.PrintCancelHint();
         var question = SelectQuestion(test);
         if (question is null)
             return;
@@ -247,6 +261,7 @@ public sealed class TeacherTestMenu
 
     private async Task RemoveQuestionAsync(Test test, User teacher)
     {
+        ConsolePrompt.PrintCancelHint();
         var question = SelectQuestion(test);
         if (question is null)
             return;
@@ -266,6 +281,8 @@ public sealed class TeacherTestMenu
     private async Task EditTestMetadataAsync(Test test, User teacher)
     {
         ConsolePrompt.PrintHeader("EDIT TEST METADATA");
+        ConsolePrompt.PrintCancelHint();
+
         var metadata = ReadTestMetadata();
 
         var request = new UpdateTestMetadataRequest(test.Id, metadata);
@@ -276,6 +293,8 @@ public sealed class TeacherTestMenu
     private async Task RescheduleTestAsync(Test test, User teacher)
     {
         ConsolePrompt.PrintHeader("RESCHEDULE TEST");
+        ConsolePrompt.PrintCancelHint();
+
         var newSchedule = ReadTestSchedule();
 
         var request = new RescheduleTestRequest(test.Id, newSchedule);
@@ -341,7 +360,7 @@ public sealed class TeacherTestMenu
     {
         var title = ConsolePrompt.ReadValidated("Title", v => InputValidator.ValidateTestTitle(v));
         var description = ReadOptionalValidated(
-            "Description (optional)",
+            "Description (optional, Enter to leave blank)",
             v => InputValidator.ValidateTestDescription(v),
             defaultValue: string.Empty);
 
@@ -456,13 +475,15 @@ public sealed class TeacherTestMenu
         while (true)
         {
             var raw = ConsolePrompt.ReadLine(label);
+            ConsolePrompt.ThrowIfCancelled(raw);
+
             if (string.IsNullOrWhiteSpace(raw))
                 return defaultValue;
 
             if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
                 return value;
 
-            ConsolePrompt.PrintError("Enter a number greater than 0 (or press Enter to keep current).");
+            ConsolePrompt.PrintError($"Enter a number greater than 0, press Enter to keep current, or type {ConsolePrompt.CancelCommand}.");
         }
     }
 
@@ -471,6 +492,8 @@ public sealed class TeacherTestMenu
         while (true)
         {
             var raw = ConsolePrompt.ReadLine(label);
+            ConsolePrompt.ThrowIfCancelled(raw);
+
             if (string.IsNullOrWhiteSpace(raw))
                 return defaultValue;
 
@@ -555,6 +578,11 @@ public sealed class TeacherTestMenu
         try
         {
             await action();
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {

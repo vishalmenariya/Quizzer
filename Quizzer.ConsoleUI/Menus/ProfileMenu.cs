@@ -45,6 +45,7 @@ public sealed class ProfileMenu
 
     private async Task UpdateNameAsync(User currentUser)
     {
+        ConsolePrompt.PrintCancelHint();
         var newName = ConsolePrompt.ReadValidated("New name", v => InputValidator.ValidateName(v));
         await _authService.UpdateProfileNameAsync(currentUser.Id, newName);
         ConsolePrompt.PrintSuccess($"Name updated to {newName}.");
@@ -52,6 +53,7 @@ public sealed class ProfileMenu
 
     private async Task ChangePasswordAsync(User currentUser)
     {
+        ConsolePrompt.PrintCancelHint();
         var currentPassword = ConsolePrompt.ReadPassword("Current password");
         var newPassword = ConsolePrompt.ReadNewPassword("New password");
 
@@ -65,6 +67,11 @@ public sealed class ProfileMenu
         try
         {
             await action();
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {
