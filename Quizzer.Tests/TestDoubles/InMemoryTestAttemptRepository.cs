@@ -7,10 +7,14 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
 {
     private readonly List<TestAttempt> _attempts = new();
     private readonly InMemoryTestRepository _tests;
+    private readonly InMemoryUserRepository? _users;
 
-    public InMemoryTestAttemptRepository(InMemoryTestRepository tests)
+    public InMemoryTestAttemptRepository(
+        InMemoryTestRepository tests,
+        InMemoryUserRepository? users = null)
     {
         _tests = tests;
+        _users = users;
     }
 
     public Task<TestAttempt?> FindByIdWithAnswersAsync(Guid id) =>
@@ -34,6 +38,23 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
         return results;
     }
 
+    public async Task<IReadOnlyList<TestAttempt>> GetByTestIdAsync(Guid testId)
+    {
+        var results = _attempts.Where(a => a.TestId == testId).ToList();
+        if (_users is null)
+            return results;
+
+        var studentProperty = typeof(TestAttempt).GetProperty(nameof(TestAttempt.Student))!;
+        foreach (var attempt in results)
+        {
+            var student = await _users.FindByIdAsync(attempt.StudentId);
+            if (student is not null)
+                studentProperty.SetValue(attempt, student);
+        }
+
+        return results;
+    }
+
     public Task AddAsync(TestAttempt attempt)
     {
         _attempts.Add(attempt);
@@ -42,7 +63,6 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
 
     public Task UpdateAsync(TestAttempt attempt) => Task.CompletedTask;
 
-    // TestAttempt.SaveOrUpdateAnswer already mutates the in-memory collection.
     public Task AddAnswerAsync(StudentAnswer answer) => Task.CompletedTask;
 
     public Task UpdateAnswerAsync(StudentAnswer answer) => Task.CompletedTask;

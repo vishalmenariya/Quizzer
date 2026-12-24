@@ -93,8 +93,19 @@ public sealed class StudentTestMenu
 
         ConsolePrompt.PrintHeader("SELECT A LIVE TEST");
         PrintListings(liveTests);
+        ConsolePrompt.PrintCancelHint();
 
-        var index = ReadIndexInRange("Test number (0 to cancel)", 0, liveTests.Count);
+        int index;
+        try
+        {
+            index = ReadIndexInRange("Test number (0 to cancel)", 0, liveTests.Count);
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return;
+        }
+
         if (index == 0)
             return;
 
@@ -174,7 +185,9 @@ public sealed class StudentTestMenu
 
             if (rawAction.Equals("J", StringComparison.OrdinalIgnoreCase))
             {
-                currentIndex = ReadIndexInRange($"Jump to question (1-{questions.Count})", 1, questions.Count) - 1;
+                var target = TryReadJumpTarget(questions.Count);
+                if (target.HasValue)
+                    currentIndex = target.Value;
                 continue;
             }
 
@@ -209,6 +222,22 @@ public sealed class StudentTestMenu
             }
 
             ConsolePrompt.PrintError($"Invalid input. Enter 1-{question.Options.Count}, C, P, N, J, S, or Q.");
+        }
+    }
+
+    private static int? TryReadJumpTarget(int questionCount)
+    {
+        try
+        {
+            return ReadIndexInRange(
+                $"Jump to question (1-{questionCount}, or {ConsolePrompt.CancelCommand})",
+                1,
+                questionCount) - 1;
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Jump cancelled.");
+            return null;
         }
     }
 
@@ -380,6 +409,11 @@ public sealed class StudentTestMenu
         try
         {
             await action();
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {

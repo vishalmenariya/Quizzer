@@ -1,10 +1,12 @@
-﻿using Quizzer.Core.Common;
-using System.Text;
+﻿using System.Text;
+using Quizzer.Core.Common;
 
 namespace Quizzer.ConsoleUI.Helpers;
 
 public static class ConsolePrompt
 {
+    public const string CancelCommand = "/cancel";
+
     public static void PrintHeader(string title)
     {
         Console.WriteLine();
@@ -17,6 +19,17 @@ public static class ConsolePrompt
 
     public static void PrintInfo(string message) => PrintColored(message, ConsoleColor.Cyan);
 
+    public static void PrintCancelHint() => PrintInfo($"Type {CancelCommand} at any prompt to cancel.");
+
+    public static bool IsCancelCommand(string input) =>
+        string.Equals(input.Trim(), CancelCommand, StringComparison.OrdinalIgnoreCase);
+
+    public static void ThrowIfCancelled(string input)
+    {
+        if (IsCancelCommand(input))
+            throw new InputCancelledException();
+    }
+
     public static string ReadLine(string label)
     {
         Console.Write($"{label}: ");
@@ -28,6 +41,8 @@ public static class ConsolePrompt
         while (true)
         {
             var value = ReadLine(label);
+            ThrowIfCancelled(value);
+
             if (!string.IsNullOrWhiteSpace(value))
                 return value;
 
@@ -41,11 +56,29 @@ public static class ConsolePrompt
         {
             Console.Write($"{label}: ");
             var password = CaptureMaskedInput();
+            ThrowIfCancelled(password);
+
             if (!string.IsNullOrWhiteSpace(password))
                 return password;
 
             PrintError("Password cannot be empty.");
         }
+    }
+
+    public static string ReadValidated(string label, Func<string, string> validator)
+    {
+        return ReadUntilValid(label, ReadRequired, validator);
+    }
+
+    public static string ReadValidatedPassword(string label, Func<string, string> validator)
+    {
+        return ReadUntilValid(label, ReadPassword, validator);
+    }
+
+    public static string ReadNewPassword(string label = "Password")
+    {
+        PrintInfo("Password rule: 8-64 chars with uppercase, lowercase, digit, special char, and no spaces.");
+        return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
     }
 
     public static void Pause()
@@ -88,22 +121,6 @@ public static class ConsolePrompt
         Console.ForegroundColor = color;
         Console.WriteLine(message);
         Console.ForegroundColor = previous;
-    }
-
-    public static string ReadValidated(string label, Func<string, string> validator)
-    {
-        return ReadUntilValid(label, ReadRequired, validator);
-    }
-
-    public static string ReadValidatedPassword(string label, Func<string, string> validator)
-    {
-        return ReadUntilValid(label, ReadPassword, validator);
-    }
-
-    public static string ReadNewPassword(string label = "Password")
-    {
-        PrintInfo("Password rule: 8-64 chars with uppercase, lowercase, digit, special char, and no spaces.");
-        return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
     }
 
     private static string ReadUntilValid(

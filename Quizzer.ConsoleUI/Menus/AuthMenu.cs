@@ -54,6 +54,8 @@ public sealed class AuthMenu
     private async Task<User> LoginAsync()
     {
         ConsolePrompt.PrintHeader("LOGIN");
+        ConsolePrompt.PrintCancelHint();
+
         var email = ConsolePrompt.ReadValidated("Email", v => InputValidator.ValidateAndNormalizeEmail(v));
         var password = ConsolePrompt.ReadPassword("Password");
 
@@ -65,6 +67,8 @@ public sealed class AuthMenu
     private async Task<User> RegisterAsync()
     {
         ConsolePrompt.PrintHeader("REGISTER");
+        ConsolePrompt.PrintCancelHint();
+
         var name = ConsolePrompt.ReadValidated("Full name", v => InputValidator.ValidateName(v));
         var email = ConsolePrompt.ReadValidated("Email", v => InputValidator.ValidateAndNormalizeEmail(v));
         var password = ConsolePrompt.ReadNewPassword();
@@ -80,6 +84,11 @@ public sealed class AuthMenu
         try
         {
             return await action();
+        }
+        catch (InputCancelledException)
+        {
+            ConsolePrompt.PrintInfo("Cancelled.");
+            return null;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {

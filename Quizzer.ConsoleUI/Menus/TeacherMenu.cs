@@ -7,11 +7,16 @@ public sealed class TeacherMenu
 {
     private readonly ProfileMenu _profileMenu;
     private readonly TeacherTestMenu _teacherTestMenu;
+    private readonly TeacherReportsMenu _teacherReportsMenu;
 
-    public TeacherMenu(ProfileMenu profileMenu, TeacherTestMenu teacherTestMenu)
+    public TeacherMenu(
+        ProfileMenu profileMenu,
+        TeacherTestMenu teacherTestMenu,
+        TeacherReportsMenu teacherReportsMenu)
     {
         _profileMenu = profileMenu;
         _teacherTestMenu = teacherTestMenu;
+        _teacherReportsMenu = teacherReportsMenu;
     }
 
     public async Task ShowAsync(User teacher)
@@ -20,7 +25,7 @@ public sealed class TeacherMenu
         {
             ConsolePrompt.PrintHeader($"TEACHER DASHBOARD - {teacher.Name}");
             Console.WriteLine("1. Manage Tests & Manual Questions");
-            Console.WriteLine("2. View Test Reports & Accuracy (Coming in M5)");
+            Console.WriteLine("2. View Test Reports & Accuracy");
             Console.WriteLine("3. Generate Questions with AI (Coming in M7)");
             Console.WriteLine("4. Profile & Security");
             Console.WriteLine("0. Logout");
@@ -32,6 +37,8 @@ public sealed class TeacherMenu
                     await _teacherTestMenu.ShowAsync(teacher);
                     break;
                 case "2":
+                    await _teacherReportsMenu.ShowAsync(teacher);
+                    break;
                 case "3":
                     ConsolePrompt.PrintInfo("This module will be enabled in an upcoming milestone.");
                     ConsolePrompt.Pause();
