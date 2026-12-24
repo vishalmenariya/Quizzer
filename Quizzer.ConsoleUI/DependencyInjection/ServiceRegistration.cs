@@ -30,26 +30,25 @@ public static class ServiceRegistration
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<ITestAttemptRepository, TestAttemptRepository>();
+        services.AddScoped<ITopicRepository, TopicRepository>();
+        services.AddScoped<ITestRepository, TestRepository>();
 
-        services.AddScoped<IAuditService, AuditService>();
-        services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<DatabaseSeeder>();
-
         services.AddScoped<AuthMenu>();
         services.AddScoped<ProfileMenu>();
         services.AddScoped<StudentMenu>();
         services.AddScoped<TeacherMenu>();
         services.AddScoped<AdminMenu>();
         services.AddScoped<QuizzerApp>();
-
-        services.AddScoped<ITopicRepository, TopicRepository>();
-        services.AddScoped<ITestRepository, TestRepository>();
-
-
+        
+        services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ITeacherTestService, TeacherTestService>();
+        services.AddScoped<IStudentTestService, StudentTestService>();
 
         services.AddScoped<TeacherTestMenu>();
-
+        services.AddScoped<StudentTestMenu>();
 
         return services;
     }

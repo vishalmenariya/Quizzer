@@ -6,10 +6,12 @@ namespace Quizzer.ConsoleUI.Menus;
 public sealed class StudentMenu
 {
     private readonly ProfileMenu _profileMenu;
+    private readonly StudentTestMenu _studentTestMenu;
 
-    public StudentMenu(ProfileMenu profileMenu)
+    public StudentMenu(ProfileMenu profileMenu, StudentTestMenu studentTestMenu)
     {
         _profileMenu = profileMenu;
+        _studentTestMenu = studentTestMenu;
     }
 
     public async Task ShowAsync(User student)
@@ -17,7 +19,7 @@ public sealed class StudentMenu
         while (true)
         {
             ConsolePrompt.PrintHeader($"STUDENT DASHBOARD - {student.Name}");
-            Console.WriteLine("1. View Upcoming & Live Tests (Coming in M4)");
+            Console.WriteLine("1. Upcoming, Live Tests & Attempt History");
             Console.WriteLine("2. View Results & Leaderboard (Coming in M5)");
             Console.WriteLine("3. Profile & Security");
             Console.WriteLine("0. Logout");
@@ -26,6 +28,8 @@ public sealed class StudentMenu
             switch (choice)
             {
                 case "1":
+                    await _studentTestMenu.ShowAsync(student);
+                    break;
                 case "2":
                     ConsolePrompt.PrintInfo("This module will be enabled in an upcoming milestone.");
                     ConsolePrompt.Pause();
