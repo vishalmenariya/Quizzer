@@ -5,15 +5,16 @@ namespace Quizzer.Core.Interfaces;
 
 public interface ITeacherTestService
 {
-    Task<Topic> CreateTopicAsync(string name, Guid actorId);
+    Task<Topic> CreateTopicAsync(Guid actorId, string name);
     Task<IReadOnlyList<Topic>> GetTopicsAsync();
-    Task<Test> CreateTestAsync(CreateTestRequest request);
-    Task<IReadOnlyList<Test>> GetTestsByTeacherAsync(Guid teacherId, bool includeArchived = false);
-    Task<Test> GetTestDetailsAsync(Guid testId, Guid actorId);
-    Task UpdateTestMetadataAsync(UpdateTestMetadataRequest request);
-    Task RescheduleTestAsync(RescheduleTestRequest request);
-    Task ArchiveTestAsync(Guid testId, Guid actorId);
-    Task<Question> AddManualQuestionAsync(AddManualQuestionRequest request);
-    Task UpdateQuestionDetailsAsync(UpdateQuestionRequest request);
-    Task RemoveQuestionAsync(RemoveQuestionRequest request);
+    Task<Test> CreateTestAsync(Guid actorId, CreateTestRequest request);
+    Task<IReadOnlyList<Test>> GetActiveTestsByTeacherAsync(Guid teacherId);
+    Task<IReadOnlyList<Test>> GetAllTestsByTeacherAsync(Guid teacherId);
+    Task<Test> GetTestDetailsAsync(Guid actorId, Guid testId);
+    Task UpdateTestMetadataAsync(Guid actorId, UpdateTestMetadataRequest request);
+    Task RescheduleTestAsync(Guid actorId, RescheduleTestRequest request);
+    Task ArchiveTestAsync(Guid actorId, Guid testId);
+    Task<Question> AddManualQuestionAsync(Guid actorId, AddManualQuestionRequest request);
+    Task UpdateQuestionDetailsAsync(Guid actorId, UpdateQuestionRequest request);
+    Task RemoveQuestionAsync(Guid actorId, RemoveQuestionRequest request);
 }

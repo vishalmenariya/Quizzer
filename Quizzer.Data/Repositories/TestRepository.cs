@@ -28,17 +28,17 @@ public sealed class TestRepository : ITestRepository
             .FirstOrDefaultAsync(t => t.Id == id);
     }
 
-    public async Task<IReadOnlyList<Test>> GetByTeacherIdAsync(Guid teacherId, bool includeArchived = false)
+    public async Task<IReadOnlyList<Test>> GetActiveByTeacherIdAsync(Guid teacherId)
     {
-        var query = _db.Tests
-            .AsNoTracking()
-            .Include(t => t.Questions)
-            .Where(t => t.CreatedByTeacherId == teacherId);
+        return await QueryByTeacherId(teacherId)
+            .Where(t => !t.IsArchived)
+            .OrderByDescending(t => t.Schedule.StartTimeUtc)
+            .ToListAsync();
+    }
 
-        if (!includeArchived)
-            query = query.Where(t => !t.IsArchived);
-
-        return await query
+    public async Task<IReadOnlyList<Test>> GetAllByTeacherIdAsync(Guid teacherId)
+    {
+        return await QueryByTeacherId(teacherId)
             .OrderByDescending(t => t.Schedule.StartTimeUtc)
             .ToListAsync();
     }
@@ -75,5 +75,13 @@ public sealed class TestRepository : ITestRepository
 
         _db.Questions.Remove(question);
         await _db.SaveChangesAsync();
+    }
+
+    private IQueryable<Test> QueryByTeacherId(Guid teacherId)
+    {
+        return _db.Tests
+            .AsNoTracking()
+            .Include(t => t.Questions)
+            .Where(t => t.CreatedByTeacherId == teacherId);
     }
 }

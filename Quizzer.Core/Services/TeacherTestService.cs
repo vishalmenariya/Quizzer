@@ -30,7 +30,7 @@ public sealed class TeacherTestService : ITeacherTestService
         _clock = clock;
     }
 
-    public async Task<Topic> CreateTopicAsync(string name, Guid actorId)
+    public async Task<Topic> CreateTopicAsync(Guid actorId, string name)
     {
         var actor = await FindAuthorizedActorAsync(actorId, "create topics");
         var normalizedName = Topic.Normalize(name);
@@ -41,7 +41,10 @@ public sealed class TeacherTestService : ITeacherTestService
         var topic = new Topic(name, _clock.UtcNow);
         await _topics.AddAsync(topic);
 
-        await RecordAuditAsync(actor.Id, "TOPIC_CREATED", nameof(Topic), topic.Id, $"Name: {topic.Name}");
+        await _audit.RecordUserActionAsync(
+            actor.Id,
+            new AuditEvent("TOPIC_CREATED", nameof(Topic), topic.Id, $"Name: {topic.Name}"));
+
         return topic;
     }
 
@@ -50,55 +53,66 @@ public sealed class TeacherTestService : ITeacherTestService
         return _topics.GetAllAsync();
     }
 
-    public async Task<Test> CreateTestAsync(CreateTestRequest request)
+    public async Task<Test> CreateTestAsync(Guid actorId, CreateTestRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var teacher = await FindAuthorizedActorAsync(request.TeacherId, "create tests");
+        var teacher = await FindAuthorizedActorAsync(actorId, "create tests");
         EnsureScheduleIsInFuture(request.Schedule, _clock.UtcNow);
 
         var test = new Test(request.Metadata, teacher.Id, request.Schedule, _clock.UtcNow);
         await _tests.AddAsync(test);
 
-        await RecordAuditAsync(teacher.Id, "TEST_CREATED", nameof(Test), test.Id, $"Title: {test.Title}");
+        await _audit.RecordUserActionAsync(
+            teacher.Id,
+            new AuditEvent("TEST_CREATED", nameof(Test), test.Id, $"Title: {test.Title}"));
+
         return test;
     }
 
-    public async Task<IReadOnlyList<Test>> GetTestsByTeacherAsync(Guid teacherId, bool includeArchived = false)
+    public async Task<IReadOnlyList<Test>> GetActiveTestsByTeacherAsync(Guid teacherId)
     {
         await FindAuthorizedActorAsync(teacherId, "view teacher tests");
-        return await _tests.GetByTeacherIdAsync(teacherId, includeArchived);
+        return await _tests.GetActiveByTeacherIdAsync(teacherId);
     }
 
-    public async Task<Test> GetTestDetailsAsync(Guid testId, Guid actorId)
+    public async Task<IReadOnlyList<Test>> GetAllTestsByTeacherAsync(Guid teacherId)
     {
-        EnsureNotEmpty(testId, nameof(testId));
+        await FindAuthorizedActorAsync(teacherId, "view teacher tests");
+        return await _tests.GetAllByTeacherIdAsync(teacherId);
+    }
+
+    public async Task<Test> GetTestDetailsAsync(Guid actorId, Guid testId)
+    {
+        EnsureNotEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await FindAuthorizedActorAsync(actorId, "view test details");
         var test = await FindRequiredTestWithDetailsAsync(testId);
-        EnsureOwnerOrAdmin(test, actor);
+        test.EnsureCanViewDetails(actor);
 
         return test;
     }
 
-    public async Task UpdateTestMetadataAsync(UpdateTestMetadataRequest request)
+    public async Task UpdateTestMetadataAsync(Guid actorId, UpdateTestMetadataRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var actor = await FindAuthorizedActorAsync(request.ActorId, "update tests");
+        var actor = await FindAuthorizedActorAsync(actorId, "update tests");
         var test = await FindRequiredTestAsync(request.TestId);
 
         test.UpdateMetadata(request.Metadata, actor, _clock.UtcNow);
         await _tests.UpdateAsync(test);
 
-        await RecordAuditAsync(actor.Id, "TEST_UPDATED", nameof(Test), test.Id, $"Title: {test.Title}");
+        await _audit.RecordUserActionAsync(
+            actor.Id,
+            new AuditEvent("TEST_UPDATED", nameof(Test), test.Id, $"Title: {test.Title}"));
     }
 
-    public async Task RescheduleTestAsync(RescheduleTestRequest request)
+    public async Task RescheduleTestAsync(Guid actorId, RescheduleTestRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var actor = await FindAuthorizedActorAsync(request.ActorId, "reschedule tests");
+        var actor = await FindAuthorizedActorAsync(actorId, "reschedule tests");
         var test = await FindRequiredTestAsync(request.TestId);
         var now = _clock.UtcNow;
 
@@ -106,34 +120,35 @@ public sealed class TeacherTestService : ITeacherTestService
         test.Reschedule(request.NewSchedule, actor, now);
         await _tests.UpdateAsync(test);
 
-        await RecordAuditAsync(actor.Id, "TEST_RESCHEDULED", nameof(Test), test.Id, $"Title: {test.Title}");
+        await _audit.RecordUserActionAsync(
+            actor.Id,
+            new AuditEvent("TEST_RESCHEDULED", nameof(Test), test.Id, $"Title: {test.Title}"));
     }
 
-    public async Task ArchiveTestAsync(Guid testId, Guid actorId)
+    public async Task ArchiveTestAsync(Guid actorId, Guid testId)
     {
-        EnsureNotEmpty(testId, nameof(testId));
+        EnsureNotEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await FindAuthorizedActorAsync(actorId, "archive tests");
         var test = await FindRequiredTestAsync(testId);
-        EnsureOwnerOrAdmin(test, actor);
 
-        if (test.GetStatus(_clock.UtcNow) == TestStatus.Live)
-            throw new TestAlreadyStartedException(test.Id);
-
-        if (test.IsArchived)
+        var wasArchived = test.IsArchived;
+        test.Archive(actor, _clock.UtcNow);
+        if (wasArchived)
             return;
 
-        test.Archive();
         await _tests.UpdateAsync(test);
 
-        await RecordAuditAsync(actor.Id, "TEST_ARCHIVED", nameof(Test), test.Id, $"Title: {test.Title}");
+        await _audit.RecordUserActionAsync(
+            actor.Id,
+            new AuditEvent("TEST_ARCHIVED", nameof(Test), test.Id, $"Title: {test.Title}"));
     }
 
-    public async Task<Question> AddManualQuestionAsync(AddManualQuestionRequest request)
+    public async Task<Question> AddManualQuestionAsync(Guid actorId, AddManualQuestionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var actor = await FindAuthorizedActorAsync(request.ActorId, "add questions");
+        var actor = await FindAuthorizedActorAsync(actorId, "add questions");
         var test = await FindRequiredTestWithDetailsAsync(request.TestId);
         await EnsureTopicExistsAsync(request.Details.TopicId);
 
@@ -141,65 +156,63 @@ public sealed class TeacherTestService : ITeacherTestService
         test.AddQuestion(question, actor, _clock.UtcNow);
         await _tests.AddQuestionAsync(question);
 
-        await RecordAuditAsync(
+        await _audit.RecordUserActionAsync(
             actor.Id,
-            "QUESTION_ADDED",
-            nameof(Question),
-            question.Id,
-            $"TestId: {test.Id}, Points: {question.Points}, Options: {question.Options.Count}");
+            new AuditEvent(
+                "QUESTION_ADDED",
+                nameof(Question),
+                question.Id,
+                $"TestId: {test.Id}, Points: {question.Points}, Options: {question.Options.Count}"));
 
         return question;
     }
 
-    public async Task UpdateQuestionDetailsAsync(UpdateQuestionRequest request)
+    public async Task UpdateQuestionDetailsAsync(Guid actorId, UpdateQuestionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var actor = await FindAuthorizedActorAsync(request.ActorId, "update questions");
+        var actor = await FindAuthorizedActorAsync(actorId, "update questions");
         var test = await FindRequiredTestWithDetailsAsync(request.TestId);
-        var now = _clock.UtcNow;
-
-        EnsureOwnerOrAdmin(test, actor);
-        EnsureNotStarted(test, now);
         await EnsureTopicExistsAsync(request.Details.TopicId);
 
-        var question = FindRequiredQuestion(test, request.QuestionId);
-        question.UpdateDetails(request.Details);
+        var question = test.UpdateQuestionDetails(
+            request.QuestionId,
+            request.Details,
+            actor,
+            _clock.UtcNow);
+
         await _tests.UpdateAsync(test);
 
-        await RecordAuditAsync(
+        await _audit.RecordUserActionAsync(
             actor.Id,
-            "QUESTION_UPDATED",
-            nameof(Question),
-            question.Id,
-            $"TestId: {test.Id}, Points: {question.Points}");
+            new AuditEvent(
+                "QUESTION_UPDATED",
+                nameof(Question),
+                question.Id,
+                $"TestId: {test.Id}, Points: {question.Points}"));
     }
 
-    public async Task RemoveQuestionAsync(RemoveQuestionRequest request)
+    public async Task RemoveQuestionAsync(Guid actorId, RemoveQuestionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var actor = await FindAuthorizedActorAsync(request.ActorId, "remove questions");
+        var actor = await FindAuthorizedActorAsync(actorId, "remove questions");
         var test = await FindRequiredTestWithDetailsAsync(request.TestId);
-        var question = FindRequiredQuestion(test, request.QuestionId);
 
-        test.RemoveQuestion(question.Id, actor, _clock.UtcNow);
-        await _tests.RemoveQuestionAsync(question);
+        var removedQuestion = test.RemoveQuestion(request.QuestionId, actor, _clock.UtcNow);
+        await _tests.RemoveQuestionAsync(removedQuestion);
 
-        await RecordAuditAsync(
+        await _audit.RecordUserActionAsync(
             actor.Id,
-            "QUESTION_REMOVED",
-            nameof(Question),
-            question.Id,
-            $"TestId: {test.Id}");
+            new AuditEvent("QUESTION_REMOVED", nameof(Question), removedQuestion.Id, $"TestId: {test.Id}"));
     }
 
     private async Task<User> FindAuthorizedActorAsync(Guid actorId, string action)
     {
-        EnsureNotEmpty(actorId, nameof(actorId));
+        EnsureNotEmpty(actorId, "Actor ID", nameof(actorId));
 
         var actor = await _users.FindByIdAsync(actorId)
-            ?? throw new InvalidCredentialsException();
+            ?? throw new UserNotFoundException(actorId);
 
         if (!actor.IsActive)
             throw new AccountDeactivatedException();
@@ -245,46 +258,15 @@ public sealed class TeacherTestService : ITeacherTestService
         return question;
     }
 
-    private static Question FindRequiredQuestion(Test test, Guid questionId)
-    {
-        return test.Questions.FirstOrDefault(q => q.Id == questionId)
-            ?? throw new QuestionNotFoundException(questionId);
-    }
-
-    private static void EnsureOwnerOrAdmin(Test test, User actor)
-    {
-        var isOwner = actor.Id == test.CreatedByTeacherId;
-        var isAdmin = actor.Role == UserRole.Admin;
-        if (!isOwner && !isAdmin)
-            throw new UnauthorizedTestAccessException(actor.Id, test.Id);
-    }
-
-    private static void EnsureNotStarted(Test test, DateTime currentUtc)
-    {
-        if (test.Schedule.HasStarted(currentUtc))
-            throw new TestAlreadyStartedException(test.Id);
-    }
-
     private static void EnsureScheduleIsInFuture(TestSchedule schedule, DateTime currentUtc)
     {
         if (schedule.HasStarted(currentUtc))
             throw new InvalidTestScheduleException("Test start time must be in the future.");
     }
 
-    private static void EnsureNotEmpty(Guid id, string paramName)
+    private static void EnsureNotEmpty(Guid id, string label, string paramName)
     {
         if (id == Guid.Empty)
-            throw new ArgumentException($"{paramName} cannot be empty.", paramName);
-    }
-
-    private Task RecordAuditAsync(
-        Guid actorId,
-        string action,
-        string entityType,
-        Guid entityId,
-        string details)
-    {
-        var auditEvent = new AuditEvent(action, entityType, entityId, details);
-        return _audit.RecordUserActionAsync(actorId, auditEvent);
+            throw new ArgumentException($"{label} cannot be empty.", paramName);
     }
 }

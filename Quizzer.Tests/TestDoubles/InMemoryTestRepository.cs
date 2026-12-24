@@ -13,15 +13,11 @@ public sealed class InMemoryTestRepository : ITestRepository
     public Task<Test?> FindByIdWithDetailsAsync(Guid id) =>
         Task.FromResult(_tests.FirstOrDefault(t => t.Id == id));
 
-    public Task<IReadOnlyList<Test>> GetByTeacherIdAsync(Guid teacherId, bool includeArchived = false)
-    {
-        var results = _tests
-            .Where(t => t.CreatedByTeacherId == teacherId && (includeArchived || !t.IsArchived))
-            .OrderByDescending(t => t.Schedule.StartTimeUtc)
-            .ToList();
+    public Task<IReadOnlyList<Test>> GetActiveByTeacherIdAsync(Guid teacherId) =>
+        QueryByTeacher(teacherId, includeArchived: false);
 
-        return Task.FromResult<IReadOnlyList<Test>>(results);
-    }
+    public Task<IReadOnlyList<Test>> GetAllByTeacherIdAsync(Guid teacherId) =>
+        QueryByTeacher(teacherId, includeArchived: true);
 
     public Task AddAsync(Test test)
     {
@@ -35,4 +31,14 @@ public sealed class InMemoryTestRepository : ITestRepository
     public Task AddQuestionAsync(Question question) => Task.CompletedTask;
 
     public Task RemoveQuestionAsync(Question question) => Task.CompletedTask;
+
+    private Task<IReadOnlyList<Test>> QueryByTeacher(Guid teacherId, bool includeArchived)
+    {
+        var results = _tests
+            .Where(t => t.CreatedByTeacherId == teacherId && (includeArchived || !t.IsArchived))
+            .OrderByDescending(t => t.Schedule.StartTimeUtc)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<Test>>(results);
+    }
 }

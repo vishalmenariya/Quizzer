@@ -46,7 +46,7 @@ public sealed class TeacherTestMenu
                     await RunSafeAsync(() => CreateTestAsync(teacher));
                     break;
                 case "3":
-                    await RunSafeAsync(() => ListTestsAsync(teacher, includeArchived: true));
+                    await RunSafeAsync(() => ListTestsAsync(teacher));
                     break;
                 case "4":
                     await ManageSelectedTestAsync(teacher);
@@ -76,7 +76,7 @@ public sealed class TeacherTestMenu
             return;
 
         var validName = InputValidator.ValidateTopicName(input);
-        var created = await _testService.CreateTopicAsync(validName, teacher.Id);
+        var created = await _testService.CreateTopicAsync(teacher.Id, validName);
         ConsolePrompt.PrintSuccess($"Topic '{created.Name}' created.");
     }
 
@@ -86,16 +86,16 @@ public sealed class TeacherTestMenu
         var metadata = ReadTestMetadata();
         var schedule = ReadTestSchedule();
 
-        var request = new CreateTestRequest(teacher.Id, metadata, schedule);
-        var test = await _testService.CreateTestAsync(request);
+        var request = new CreateTestRequest(metadata, schedule);
+        var test = await _testService.CreateTestAsync(teacher.Id, request);
 
         ConsolePrompt.PrintSuccess($"Test '{test.Title}' created (ID: {test.Id}).");
     }
 
-    private async Task ListTestsAsync(User teacher, bool includeArchived)
+    private async Task ListTestsAsync(User teacher)
     {
         ConsolePrompt.PrintHeader("MY TESTS");
-        var tests = await _testService.GetTestsByTeacherAsync(teacher.Id, includeArchived);
+        var tests = await _testService.GetAllTestsByTeacherAsync(teacher.Id);
         if (tests.Count == 0)
         {
             ConsolePrompt.PrintInfo("You have not created any tests yet.");
@@ -116,7 +116,7 @@ public sealed class TeacherTestMenu
             Test test;
             try
             {
-                test = await _testService.GetTestDetailsAsync(selected.Id, teacher.Id);
+                test = await _testService.GetTestDetailsAsync(actorId: teacher.Id, testId: selected.Id);
             }
             catch (Exception ex) when (ex is DomainException or ArgumentException)
             {
@@ -174,7 +174,7 @@ public sealed class TeacherTestMenu
         IReadOnlyList<Test> tests;
         try
         {
-            tests = await _testService.GetTestsByTeacherAsync(teacher.Id, includeArchived: true);
+            tests = await _testService.GetAllTestsByTeacherAsync(teacher.Id);
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {
@@ -212,8 +212,8 @@ public sealed class TeacherTestMenu
         var options = ReadOptions();
 
         var details = new QuestionDetails(topic.Id, questionText, points);
-        var request = new AddManualQuestionRequest(test.Id, teacher.Id, details, options);
-        var question = await _testService.AddManualQuestionAsync(request);
+        var request = new AddManualQuestionRequest(test.Id, details, options);
+        var question = await _testService.AddManualQuestionAsync(teacher.Id, request);
 
         ConsolePrompt.PrintSuccess($"Question added ({question.Points} pts, {question.Options.Count} options).");
     }
@@ -239,8 +239,8 @@ public sealed class TeacherTestMenu
         var newPoints = ReadOptionalPositiveDecimal($"Points [{question.Points}]", question.Points);
 
         var details = new QuestionDetails(topic.Id, newText, newPoints);
-        var request = new UpdateQuestionRequest(test.Id, question.Id, teacher.Id, details);
-        await _testService.UpdateQuestionDetailsAsync(request);
+        var request = new UpdateQuestionRequest(test.Id, question.Id, details);
+        await _testService.UpdateQuestionDetailsAsync(teacher.Id, request);
 
         ConsolePrompt.PrintSuccess("Question updated.");
     }
@@ -258,8 +258,8 @@ public sealed class TeacherTestMenu
             return;
         }
 
-        var request = new RemoveQuestionRequest(test.Id, question.Id, teacher.Id);
-        await _testService.RemoveQuestionAsync(request);
+        var request = new RemoveQuestionRequest(test.Id, question.Id);
+        await _testService.RemoveQuestionAsync(teacher.Id, request);
         ConsolePrompt.PrintSuccess("Question removed.");
     }
 
@@ -268,8 +268,8 @@ public sealed class TeacherTestMenu
         ConsolePrompt.PrintHeader("EDIT TEST METADATA");
         var metadata = ReadTestMetadata();
 
-        var request = new UpdateTestMetadataRequest(test.Id, teacher.Id, metadata);
-        await _testService.UpdateTestMetadataAsync(request);
+        var request = new UpdateTestMetadataRequest(test.Id, metadata);
+        await _testService.UpdateTestMetadataAsync(teacher.Id, request);
         ConsolePrompt.PrintSuccess("Test details updated.");
     }
 
@@ -278,8 +278,8 @@ public sealed class TeacherTestMenu
         ConsolePrompt.PrintHeader("RESCHEDULE TEST");
         var newSchedule = ReadTestSchedule();
 
-        var request = new RescheduleTestRequest(test.Id, teacher.Id, newSchedule);
-        await _testService.RescheduleTestAsync(request);
+        var request = new RescheduleTestRequest(test.Id, newSchedule);
+        await _testService.RescheduleTestAsync(teacher.Id, request);
         ConsolePrompt.PrintSuccess("Test rescheduled.");
     }
 
@@ -292,7 +292,7 @@ public sealed class TeacherTestMenu
             return;
         }
 
-        await _testService.ArchiveTestAsync(test.Id, teacher.Id);
+        await _testService.ArchiveTestAsync(actorId: teacher.Id, testId: test.Id);
         ConsolePrompt.PrintSuccess($"Test '{test.Title}' archived.");
     }
 

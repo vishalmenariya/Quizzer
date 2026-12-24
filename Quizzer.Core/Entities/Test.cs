@@ -41,6 +41,12 @@ public sealed class Test
 
     public TestStatus GetStatus(DateTime currentUtc) => Schedule.DetermineStatusAt(currentUtc);
 
+    public void EnsureCanViewDetails(User actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        EnsureOwnerOrAdmin(actor);
+    }
+
     public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(newMetadata);
@@ -66,29 +72,57 @@ public sealed class Test
         _questions.Add(question);
     }
 
-    public void RemoveQuestion(Guid questionId, User actor, DateTime currentUtc)
+    public Question UpdateQuestionDetails(
+        Guid questionId,
+        QuestionDetails newDetails,
+        User actor,
+        DateTime currentUtc)
+    {
+        ArgumentNullException.ThrowIfNull(newDetails);
+        EnsureCanModify(actor, currentUtc);
+
+        var question = FindRequiredQuestion(questionId);
+        question.UpdateDetails(newDetails);
+        return question;
+    }
+
+    public Question RemoveQuestion(Guid questionId, User actor, DateTime currentUtc)
     {
         EnsureCanModify(actor, currentUtc);
 
-        var question = _questions.FirstOrDefault(q => q.Id == questionId)
-            ?? throw new QuestionNotFoundException(questionId);
-
+        var question = FindRequiredQuestion(questionId);
         _questions.Remove(question);
+        return question;
     }
 
-    public void Archive()
+    public void Archive(User actor, DateTime currentUtc)
     {
+        ArgumentNullException.ThrowIfNull(actor);
+        EnsureOwnerOrAdmin(actor);
+
+        if (IsArchived)
+            return;
+
+        if (GetStatus(currentUtc) == TestStatus.Live)
+            throw new TestAlreadyStartedException(Id);
+
         IsArchived = true;
+    }
+
+    private Question FindRequiredQuestion(Guid questionId)
+    {
+        return _questions.FirstOrDefault(q => q.Id == questionId)
+            ?? throw new QuestionNotFoundException(questionId);
     }
 
     private void EnsureCanModify(User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        EnsureAuthorizedToModify(actor);
+        EnsureOwnerOrAdmin(actor);
         EnsureNotStarted(currentUtc);
     }
 
-    private void EnsureAuthorizedToModify(User actor)
+    private void EnsureOwnerOrAdmin(User actor)
     {
         bool isCreator = actor.Id == CreatedByTeacherId;
         bool isAdmin = actor.Role == UserRole.Admin;

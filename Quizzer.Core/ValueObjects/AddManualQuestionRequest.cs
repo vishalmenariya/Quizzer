@@ -7,21 +7,16 @@ public sealed record AddManualQuestionRequest
     private const int MinOptionCount = 2;
 
     public Guid TestId { get; }
-    public Guid ActorId { get; }
     public QuestionDetails Details { get; }
     public IReadOnlyList<OptionInput> Options { get; }
 
     public AddManualQuestionRequest(
         Guid testId,
-        Guid actorId,
         QuestionDetails details,
         IReadOnlyList<OptionInput> options)
     {
         if (testId == Guid.Empty)
             throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
-
-        if (actorId == Guid.Empty)
-            throw new ArgumentException("Actor ID cannot be empty.", nameof(actorId));
 
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(options);
@@ -30,7 +25,6 @@ public sealed record AddManualQuestionRequest
         EnsureValidOptions(copy);
 
         TestId = testId;
-        ActorId = actorId;
         Details = details;
         Options = copy.AsReadOnly();
     }
