@@ -33,6 +33,7 @@ public static class ServiceRegistration
         services.AddScoped<ITestAttemptRepository, TestAttemptRepository>();
         services.AddScoped<ITopicRepository, TopicRepository>();
         services.AddScoped<ITestRepository, TestRepository>();
+        services.AddScoped<IResultService, ResultService>();
 
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<AuthMenu>();
@@ -41,14 +42,15 @@ public static class ServiceRegistration
         services.AddScoped<TeacherMenu>();
         services.AddScoped<AdminMenu>();
         services.AddScoped<QuizzerApp>();
-        
+        services.AddScoped<TeacherTestMenu>();
+        services.AddScoped<StudentTestMenu>();
+        services.AddScoped<StudentResultsMenu>();
+        services.AddScoped<TeacherReportsMenu>();
+
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ITeacherTestService, TeacherTestService>();
         services.AddScoped<IStudentTestService, StudentTestService>();
-
-        services.AddScoped<TeacherTestMenu>();
-        services.AddScoped<StudentTestMenu>();
 
         return services;
     }

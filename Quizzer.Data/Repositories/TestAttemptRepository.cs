@@ -39,6 +39,16 @@ public sealed class TestAttemptRepository : ITestAttemptRepository
             .ToListAsync();
     }
 
+    public async Task<IReadOnlyList<TestAttempt>> GetByTestIdAsync(Guid testId)
+    {
+        return await _db.TestAttempts
+            .AsSplitQuery()
+            .Include(a => a.Answers)
+            .Include(a => a.Student)
+            .Where(a => a.TestId == testId)
+            .ToListAsync();
+    }
+
     public async Task AddAsync(TestAttempt attempt)
     {
         ArgumentNullException.ThrowIfNull(attempt);

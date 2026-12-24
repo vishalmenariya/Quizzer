@@ -63,6 +63,41 @@ public sealed class Test
             throw new TestNotLiveException(Id, "This test has already ended.");
     }
 
+    public void EnsureCanViewLeaderboard(User actor, DateTime currentUtc)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+
+        if (actor.Role == UserRole.Admin || actor.Id == CreatedByTeacherId)
+            return;
+
+        if (actor.Role != UserRole.Student)
+            throw new UnauthorizedTestAccessException(actor.Id, Id);
+
+        if (!Schedule.HasEnded(currentUtc))
+            throw new LeaderboardLockedException(Schedule.EndTimeUtc);
+    }
+
+    public decimal CalculateScore(TestAttempt attempt)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+
+        var selectedByQuestion = attempt.Answers
+            .Where(a => a.SelectedOptionId.HasValue)
+            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId!.Value);
+
+        decimal score = 0m;
+        foreach (var question in _questions)
+        {
+            if (!selectedByQuestion.TryGetValue(question.Id, out var selectedOptionId))
+                continue;
+
+            if (question.Options.Any(o => o.Id == selectedOptionId && o.IsCorrect))
+                score += question.Points;
+        }
+
+        return score;
+    }
+
     public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(newMetadata);
