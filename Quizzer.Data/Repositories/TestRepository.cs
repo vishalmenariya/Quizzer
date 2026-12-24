@@ -43,6 +43,16 @@ public sealed class TestRepository : ITestRepository
             .ToListAsync();
     }
 
+    public async Task<IReadOnlyList<Test>> GetAvailableForStudentsAsync()
+    {
+        return await _db.Tests
+            .AsNoTracking()
+            .Include(t => t.Questions)
+            .Where(t => !t.IsArchived && t.Questions.Any())
+            .OrderBy(t => t.Schedule.StartTimeUtc)
+            .ToListAsync();
+    }
+
     public async Task AddAsync(Test test)
     {
         ArgumentNullException.ThrowIfNull(test);

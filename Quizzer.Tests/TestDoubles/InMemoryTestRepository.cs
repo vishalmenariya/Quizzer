@@ -19,6 +19,16 @@ public sealed class InMemoryTestRepository : ITestRepository
     public Task<IReadOnlyList<Test>> GetAllByTeacherIdAsync(Guid teacherId) =>
         QueryByTeacher(teacherId, includeArchived: true);
 
+    public Task<IReadOnlyList<Test>> GetAvailableForStudentsAsync()
+    {
+        var results = _tests
+            .Where(t => !t.IsArchived && t.Questions.Count > 0)
+            .OrderBy(t => t.Schedule.StartTimeUtc)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<Test>>(results);
+    }
+
     public Task AddAsync(Test test)
     {
         _tests.Add(test);

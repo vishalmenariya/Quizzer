@@ -47,6 +47,22 @@ public sealed class Test
         EnsureOwnerOrAdmin(actor);
     }
 
+    public void EnsureCanBeStarted(DateTime currentUtc)
+    {
+        if (IsArchived)
+            throw new TestNotAvailableException(Id, "This test is archived.");
+
+        if (_questions.Count == 0)
+            throw new TestNotAvailableException(Id, "This test has no questions yet.");
+
+        var status = GetStatus(currentUtc);
+        if (status == TestStatus.Scheduled)
+            throw new TestNotLiveException(Id, "This test has not started yet.");
+
+        if (status == TestStatus.Completed)
+            throw new TestNotLiveException(Id, "This test has already ended.");
+    }
+
     public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(newMetadata);

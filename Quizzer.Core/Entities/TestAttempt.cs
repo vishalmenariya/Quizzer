@@ -1,5 +1,6 @@
 ﻿using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -38,6 +39,48 @@ public sealed class TestAttempt
         Status = AttemptStatus.InProgress;
     }
 
+    public void EnsureOwnedBy(Guid studentId)
+    {
+        if (StudentId != studentId)
+            throw new UnauthorizedAttemptAccessException(studentId, Id);
+    }
+
+    public void EnsureInProgress()
+    {
+        if (Status != AttemptStatus.InProgress)
+            throw new AttemptAlreadyFinalizedException(Id);
+    }
+
+    public StudentAnswer SaveOrUpdateAnswer(
+        Guid questionId,
+        Guid? selectedOptionId,
+        DateTime answeredAtUtc)
+    {
+        EnsureInProgress();
+
+        if (questionId == Guid.Empty)
+            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+
+        var existing = _answers.FirstOrDefault(a => a.QuestionId == questionId);
+        if (existing is null)
+        {
+            var target = new AnswerTarget(Id, questionId);
+            var created = selectedOptionId.HasValue
+                ? StudentAnswer.RecordSelection(target, selectedOptionId.Value, answeredAtUtc)
+                : StudentAnswer.RecordSkipped(target, answeredAtUtc);
+
+            _answers.Add(created);
+            return created;
+        }
+
+        if (selectedOptionId.HasValue)
+            existing.ChangeSelection(selectedOptionId.Value, answeredAtUtc);
+        else
+            existing.ClearSelection(answeredAtUtc);
+
+        return existing;
+    }
+
     public void SubmitManually(decimal finalScore, DateTime submittedAtUtc)
     {
         FinalizeAttempt(finalScore, submittedAtUtc, AttemptStatus.Submitted);
@@ -50,8 +93,7 @@ public sealed class TestAttempt
 
     private void FinalizeAttempt(decimal finalScore, DateTime submittedAtUtc, AttemptStatus finalStatus)
     {
-        if (Status != AttemptStatus.InProgress)
-            throw new AttemptAlreadyFinalizedException(Id);
+        EnsureInProgress();
 
         if (submittedAtUtc < StartedAtUtc)
             throw new ArgumentException("Submission time cannot be earlier than start time.", nameof(submittedAtUtc));
