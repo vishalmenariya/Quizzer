@@ -28,6 +28,16 @@ public sealed class TestRepository : ITestRepository
             .FirstOrDefaultAsync(t => t.Id == id);
     }
 
+    public async Task<IReadOnlyList<Test>> GetAllAsync()
+    {
+        return await _db.Tests
+            .AsNoTracking()
+            .Include(t => t.CreatedByTeacher)
+            .Include(t => t.Questions)
+            .OrderByDescending(t => t.Schedule.StartTimeUtc)
+            .ToListAsync();
+    }
+
     public async Task<IReadOnlyList<Test>> GetActiveByTeacherIdAsync(Guid teacherId)
     {
         return await QueryByTeacherId(teacherId)

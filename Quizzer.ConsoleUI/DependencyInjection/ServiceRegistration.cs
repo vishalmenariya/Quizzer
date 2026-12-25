@@ -34,6 +34,8 @@ public static class ServiceRegistration
         services.AddScoped<ITopicRepository, TopicRepository>();
         services.AddScoped<ITestRepository, TestRepository>();
         services.AddScoped<IResultService, ResultService>();
+        services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddScoped<IAdminOversightService, AdminOversightService>();
 
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<AuthMenu>();
@@ -46,6 +48,8 @@ public static class ServiceRegistration
         services.AddScoped<StudentTestMenu>();
         services.AddScoped<StudentResultsMenu>();
         services.AddScoped<TeacherReportsMenu>();
+        services.AddScoped<AdminUsersMenu>();
+        services.AddScoped<AdminAuditMenu>();
 
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAuthService, AuthService>();

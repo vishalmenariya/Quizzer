@@ -6,6 +6,7 @@ public interface ITestRepository
 {
     Task<Test?> FindByIdAsync(Guid id);
     Task<Test?> FindByIdWithDetailsAsync(Guid id);
+    Task<IReadOnlyList<Test>> GetAllAsync();
     Task<IReadOnlyList<Test>> GetActiveByTeacherIdAsync(Guid teacherId);
     Task<IReadOnlyList<Test>> GetAllByTeacherIdAsync(Guid teacherId);
     Task<IReadOnlyList<Test>> GetAvailableForStudentsAsync();

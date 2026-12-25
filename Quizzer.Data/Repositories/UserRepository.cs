@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Quizzer.Core.Entities;
+using Quizzer.Core.Enums;
 using Quizzer.Core.Interfaces;
 
 namespace Quizzer.Data.Repositories;
@@ -28,6 +29,40 @@ public sealed class UserRepository : IUserRepository
         return _dbContext.Users.AnyAsync(u => u.Email == normalizedEmail);
     }
 
+    public async Task<IReadOnlyList<User>> GetAllAsync()
+    {
+        return await _dbContext.Users
+            .AsNoTracking()
+            .OrderBy(u => u.Name)
+            .ThenBy(u => u.Email)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<User>> GetActiveAsync()
+    {
+        return await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.IsActive)
+            .OrderBy(u => u.Name)
+            .ThenBy(u => u.Email)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role)
+    {
+        return await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Role == role)
+            .OrderBy(u => u.Name)
+            .ThenBy(u => u.Email)
+            .ToListAsync();
+    }
+
+    public Task<int> CountActiveByRoleAsync(UserRole role)
+    {
+        return _dbContext.Users.CountAsync(u => u.Role == role && u.IsActive);
+    }
+
     public async Task AddAsync(User user)
     {
         await _dbContext.Users.AddAsync(user);
@@ -36,7 +71,9 @@ public sealed class UserRepository : IUserRepository
 
     public async Task UpdateAsync(User user)
     {
-        _dbContext.Users.Update(user);
+        if (_dbContext.Entry(user).State == EntityState.Detached)
+            _dbContext.Users.Update(user);
+
         await _dbContext.SaveChangesAsync();
     }
 }
