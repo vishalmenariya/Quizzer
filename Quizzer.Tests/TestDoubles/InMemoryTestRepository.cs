@@ -63,6 +63,8 @@ public sealed class InMemoryTestRepository : ITestRepository
     // Test.AddQuestion and Test.RemoveQuestion already mutate the in-memory collection.
     public Task AddQuestionAsync(Question question) => Task.CompletedTask;
 
+    public Task AddQuestionsAsync(IReadOnlyCollection<Question> questions) => Task.CompletedTask;
+
     public Task RemoveQuestionAsync(Question question) => Task.CompletedTask;
 
     private Task<IReadOnlyList<Test>> QueryByTeacher(Guid teacherId, bool includeArchived)

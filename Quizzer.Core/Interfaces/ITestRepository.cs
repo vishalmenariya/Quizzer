@@ -13,5 +13,6 @@ public interface ITestRepository
     Task AddAsync(Test test);
     Task UpdateAsync(Test test);
     Task AddQuestionAsync(Question question);
+    Task AddQuestionsAsync(IReadOnlyCollection<Question> questions);
     Task RemoveQuestionAsync(Question question);
 }

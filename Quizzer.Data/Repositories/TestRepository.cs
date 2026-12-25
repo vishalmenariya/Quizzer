@@ -89,6 +89,17 @@ public sealed class TestRepository : ITestRepository
         await _db.SaveChangesAsync();
     }
 
+    public async Task AddQuestionsAsync(IReadOnlyCollection<Question> questions)
+    {
+        ArgumentNullException.ThrowIfNull(questions);
+
+        if (questions.Count == 0)
+            return;
+
+        _db.Questions.AddRange(questions);
+        await _db.SaveChangesAsync();
+    }
+
     public async Task RemoveQuestionAsync(Question question)
     {
         ArgumentNullException.ThrowIfNull(question);
