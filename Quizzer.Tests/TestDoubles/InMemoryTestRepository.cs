@@ -6,6 +6,12 @@ namespace Quizzer.Tests.TestDoubles;
 public sealed class InMemoryTestRepository : ITestRepository
 {
     private readonly List<Test> _tests = new();
+    private readonly InMemoryUserRepository? _users;
+
+    public InMemoryTestRepository(InMemoryUserRepository? users = null)
+    {
+        _users = users;
+    }
 
     public Task<Test?> FindByIdAsync(Guid id) =>
         Task.FromResult(_tests.FirstOrDefault(t => t.Id == id));
@@ -27,6 +33,23 @@ public sealed class InMemoryTestRepository : ITestRepository
             .ToList();
 
         return Task.FromResult<IReadOnlyList<Test>>(results);
+    }
+
+    public async Task<IReadOnlyList<Test>> GetAllAsync()
+    {
+        var ordered = _tests.OrderByDescending(t => t.Schedule.StartTimeUtc).ToList();
+        if (_users is not null)
+        {
+            var teacherProperty = typeof(Test).GetProperty(nameof(Test.CreatedByTeacher))!;
+            foreach (var test in ordered)
+            {
+                var teacher = await _users.FindByIdAsync(test.CreatedByTeacherId);
+                if (teacher is not null)
+                    teacherProperty.SetValue(test, teacher);
+            }
+        }
+
+        return ordered;
     }
 
     public Task AddAsync(Test test)

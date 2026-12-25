@@ -1,4 +1,5 @@
 ﻿using Quizzer.Core.Entities;
+using Quizzer.Core.Enums;
 using Quizzer.Core.Interfaces;
 
 namespace Quizzer.Tests.TestDoubles;
@@ -15,6 +16,18 @@ public sealed class InMemoryUserRepository : IUserRepository
 
     public Task<bool> ExistsByEmailAsync(string normalizedEmail) =>
         Task.FromResult(_users.Any(u => u.Email == normalizedEmail));
+
+    public Task<IReadOnlyList<User>> GetAllAsync() =>
+        Task.FromResult<IReadOnlyList<User>>(_users.OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+
+    public Task<IReadOnlyList<User>> GetActiveAsync() =>
+        Task.FromResult<IReadOnlyList<User>>(_users.Where(u => u.IsActive).OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+
+    public Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role) =>
+        Task.FromResult<IReadOnlyList<User>>(_users.Where(u => u.Role == role).OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+
+    public Task<int> CountActiveByRoleAsync(UserRole role) =>
+        Task.FromResult(_users.Count(u => u.Role == role && u.IsActive));
 
     public Task AddAsync(User user)
     {

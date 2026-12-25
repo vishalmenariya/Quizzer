@@ -6,10 +6,17 @@ namespace Quizzer.ConsoleUI.Menus;
 public sealed class AdminMenu
 {
     private readonly ProfileMenu _profileMenu;
+    private readonly AdminUsersMenu _adminUsersMenu;
+    private readonly AdminAuditMenu _adminAuditMenu;
 
-    public AdminMenu(ProfileMenu profileMenu)
+    public AdminMenu(
+        ProfileMenu profileMenu,
+        AdminUsersMenu adminUsersMenu,
+        AdminAuditMenu adminAuditMenu)
     {
         _profileMenu = profileMenu;
+        _adminUsersMenu = adminUsersMenu;
+        _adminAuditMenu = adminAuditMenu;
     }
 
     public async Task ShowAsync(User admin)
@@ -17,8 +24,8 @@ public sealed class AdminMenu
         while (true)
         {
             ConsolePrompt.PrintHeader($"ADMIN DASHBOARD - {admin.Name}");
-            Console.WriteLine("1. Manage Users & Roles (Coming in M6)");
-            Console.WriteLine("2. View All Tests & Audit Logs (Coming in M6)");
+            Console.WriteLine("1. Manage Users & Roles");
+            Console.WriteLine("2. View All Tests & Audit Logs");
             Console.WriteLine("3. Profile & Security");
             Console.WriteLine("0. Logout");
 
@@ -26,9 +33,10 @@ public sealed class AdminMenu
             switch (choice)
             {
                 case "1":
+                    await _adminUsersMenu.ShowAsync(admin);
+                    break;
                 case "2":
-                    ConsolePrompt.PrintInfo("This module will be enabled in an upcoming milestone.");
-                    ConsolePrompt.Pause();
+                    await _adminAuditMenu.ShowAsync(admin);
                     break;
                 case "3":
                     await _profileMenu.ShowAsync(admin);
