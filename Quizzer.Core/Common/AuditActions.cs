@@ -23,6 +23,9 @@ public static class AuditActions
     public const string UserActivated = "USER_ACTIVATED";
     public const string UserDeactivated = "USER_DEACTIVATED";
 
+    // Milestone 7 — AI Question Generation
+    public const string AiQuestionsGenerated = "AI_QUESTIONS_GENERATED";
+
     public static readonly IReadOnlyList<string> Known = new[]
     {
         TopicCreated,
@@ -39,6 +42,7 @@ public static class AuditActions
         UserCreatedByAdmin,
         UserRoleChanged,
         UserActivated,
-        UserDeactivated
+        UserDeactivated,
+        AiQuestionsGenerated
     };
 }
