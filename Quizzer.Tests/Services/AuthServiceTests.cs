@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Services;
@@ -29,7 +30,7 @@ public sealed class AuthServiceTests
 
         Assert.Equal("alice@quizzer.com", user.Email);
         Assert.True(user.IsActive);
-        Assert.Equal("USER_REGISTERED", _audit.Recorded.Single().Event.Action);
+        Assert.Equal(AuditActions.UserRegistered, _audit.Recorded.Single().Event.Action);
     }
 
     [Fact]
@@ -58,7 +59,7 @@ public sealed class AuthServiceTests
         var user = await _service.LoginAsync(new LoginCredentials("alice@quizzer.com", "Pass@123"));
 
         Assert.Equal("alice@quizzer.com", user.Email);
-        Assert.Equal("USER_LOGGED_IN", _audit.Recorded.Last().Event.Action);
+        Assert.Equal(AuditActions.UserLoggedIn, _audit.Recorded.Last().Event.Action);
     }
 
     [Fact]
@@ -91,21 +92,41 @@ public sealed class AuthServiceTests
     public async Task ChangePasswordAsync_ValidCurrentPassword_UpdatesHash()
     {
         var user = await RegisterUserAsync("alice@quizzer.com", UserRole.Student);
-        var request = new ChangePasswordRequest(user.Id, "Pass@123", "NewPass@456");
+        var request = new ChangePasswordRequest("Pass@123", "NewPass@456");
 
-        await _service.ChangePasswordAsync(request);
+        await _service.ChangePasswordAsync(user.Id, request);
 
         Assert.True(_hasher.Verify("NewPass@456", user.PasswordHash));
+        Assert.Equal(AuditActions.PasswordChanged, _audit.Recorded.Last().Event.Action);
     }
 
     [Fact]
     public async Task ChangePasswordAsync_WrongCurrentPassword_ThrowsInvalidCredentialsException()
     {
         var user = await RegisterUserAsync("alice@quizzer.com", UserRole.Student);
-        var request = new ChangePasswordRequest(user.Id, "WrongCurrent", "NewPass@456");
+        var request = new ChangePasswordRequest("WrongCurrent", "NewPass@456");
 
         await Assert.ThrowsAsync<InvalidCredentialsException>(() =>
-            _service.ChangePasswordAsync(request));
+            _service.ChangePasswordAsync(user.Id, request));
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_UnknownUser_ThrowsUserNotFoundException()
+    {
+        var request = new ChangePasswordRequest("Pass@123", "NewPass@456");
+
+        await Assert.ThrowsAsync<UserNotFoundException>(() =>
+            _service.ChangePasswordAsync(Guid.NewGuid(), request));
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_DeactivatedAccount_ThrowsAccountDeactivatedException()
+    {
+        var user = await RegisterUserAsync("alice@quizzer.com", UserRole.Student);
+        user.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.ChangePasswordAsync(user.Id, new ChangePasswordRequest("Pass@123", "NewPass@456")));
     }
 
     [Fact]
@@ -116,6 +137,17 @@ public sealed class AuthServiceTests
         await _service.UpdateProfileNameAsync(user.Id, "  Alice Smith  ");
 
         Assert.Equal("Alice Smith", user.Name);
+        Assert.Equal(AuditActions.ProfileUpdated, _audit.Recorded.Last().Event.Action);
+    }
+
+    [Fact]
+    public async Task UpdateProfileNameAsync_DeactivatedAccount_ThrowsAccountDeactivatedException()
+    {
+        var user = await RegisterUserAsync("alice@quizzer.com", UserRole.Student);
+        user.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.UpdateProfileNameAsync(user.Id, "Alice Smith"));
     }
 
     private Task<User> RegisterUserAsync(string email, UserRole role)

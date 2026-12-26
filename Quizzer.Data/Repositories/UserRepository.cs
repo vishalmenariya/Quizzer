@@ -7,31 +7,31 @@ namespace Quizzer.Data.Repositories;
 
 public sealed class UserRepository : IUserRepository
 {
-    private readonly AppDbContext _dbContext;
+    private readonly AppDbContext _db;
 
-    public UserRepository(AppDbContext dbContext)
+    public UserRepository(AppDbContext db)
     {
-        _dbContext = dbContext;
+        _db = db;
     }
 
     public Task<User?> FindByIdAsync(Guid id)
     {
-        return _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id);
+        return _db.Users.FirstOrDefaultAsync(u => u.Id == id);
     }
 
     public Task<User?> FindByEmailAsync(string normalizedEmail)
     {
-        return _dbContext.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+        return _db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
     }
 
     public Task<bool> ExistsByEmailAsync(string normalizedEmail)
     {
-        return _dbContext.Users.AnyAsync(u => u.Email == normalizedEmail);
+        return _db.Users.AnyAsync(u => u.Email == normalizedEmail);
     }
 
     public async Task<IReadOnlyList<User>> GetAllAsync()
     {
-        return await _dbContext.Users
+        return await _db.Users
             .AsNoTracking()
             .OrderBy(u => u.Name)
             .ThenBy(u => u.Email)
@@ -40,7 +40,7 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<IReadOnlyList<User>> GetActiveAsync()
     {
-        return await _dbContext.Users
+        return await _db.Users
             .AsNoTracking()
             .Where(u => u.IsActive)
             .OrderBy(u => u.Name)
@@ -50,7 +50,7 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role)
     {
-        return await _dbContext.Users
+        return await _db.Users
             .AsNoTracking()
             .Where(u => u.Role == role)
             .OrderBy(u => u.Name)
@@ -60,20 +60,20 @@ public sealed class UserRepository : IUserRepository
 
     public Task<int> CountActiveByRoleAsync(UserRole role)
     {
-        return _dbContext.Users.CountAsync(u => u.Role == role && u.IsActive);
+        return _db.Users.CountAsync(u => u.Role == role && u.IsActive);
     }
 
     public async Task AddAsync(User user)
     {
-        await _dbContext.Users.AddAsync(user);
-        await _dbContext.SaveChangesAsync();
+        await _db.Users.AddAsync(user);
+        await _db.SaveChangesAsync();
     }
 
     public async Task UpdateAsync(User user)
     {
-        if (_dbContext.Entry(user).State == EntityState.Detached)
-            _dbContext.Users.Update(user);
+        if (_db.Entry(user).State == EntityState.Detached)
+            _db.Users.Update(user);
 
-        await _dbContext.SaveChangesAsync();
+        await _db.SaveChangesAsync();
     }
 }

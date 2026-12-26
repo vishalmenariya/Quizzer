@@ -2,7 +2,6 @@
 using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -30,13 +29,13 @@ public sealed class AuthMenu
             switch (choice)
             {
                 case "1":
-                    var loggedInUser = await TryAuthenticateAsync(LoginAsync);
+                    var loggedInUser = await MenuRunner.TryRunAsync(LoginAsync);
                     if (loggedInUser is not null)
                         return loggedInUser;
                     break;
 
                 case "2":
-                    var registeredUser = await TryAuthenticateAsync(RegisterAsync);
+                    var registeredUser = await MenuRunner.TryRunAsync(RegisterAsync);
                     if (registeredUser is not null)
                         return registeredUser;
                     break;
@@ -51,7 +50,7 @@ public sealed class AuthMenu
         }
     }
 
-    private async Task<User> LoginAsync()
+    private async Task<User?> LoginAsync()
     {
         ConsolePrompt.PrintHeader("LOGIN");
         ConsolePrompt.PrintCancelHint();
@@ -64,7 +63,7 @@ public sealed class AuthMenu
         return user;
     }
 
-    private async Task<User> RegisterAsync()
+    private async Task<User?> RegisterAsync()
     {
         ConsolePrompt.PrintHeader("REGISTER");
         ConsolePrompt.PrintCancelHint();
@@ -77,24 +76,5 @@ public sealed class AuthMenu
         var user = await _authService.RegisterAsync(request);
         ConsolePrompt.PrintSuccess($"Account created! Signed in as {user.Name} ({user.Role}).");
         return user;
-    }
-
-    private static async Task<User?> TryAuthenticateAsync(Func<Task<User>> action)
-    {
-        try
-        {
-            return await action();
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return null;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-            ConsolePrompt.Pause();
-            return null;
-        }
     }
 }

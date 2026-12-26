@@ -335,4 +335,50 @@ public sealed class ResultServiceTests
     {
         typeof(Question).GetProperty(nameof(Question.Topic))!.SetValue(question, topic);
     }
+
+    [Fact]
+    public async Task GetTeacherTestReportAsync_ByAdminDuringLiveTest_Succeeds()
+    {
+        var (teacher, _) = await SeedTeacherAndStudentAsync();
+        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
+        _clock.AdvanceBy(TimeSpan.FromHours(1));
+
+        var report = await _resultService.GetTeacherTestReportAsync(admin.Id, test.Id);
+
+        Assert.Equal(TestStatus.Live, report.Status);
+    }
+
+    [Fact]
+    public async Task GetCompletedTestsForLeaderboardAsync_ReturnsOnlyEndedTestsAndSyncsOverdueAttempt()
+    {
+        var (teacher, student) = await SeedTeacherAndStudentAsync();
+        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        _clock.AdvanceBy(TimeSpan.FromHours(1));
+
+        var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
+        await _studentService.SaveAnswerAsync(
+            student.Id,
+            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+
+        Assert.Empty(await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id));
+
+        _clock.AdvanceBy(TimeSpan.FromHours(2));
+        var completed = await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id);
+
+        var item = Assert.Single(completed);
+        Assert.Equal(AttemptStatus.AutoSubmitted, item.StudentAttemptStatus);
+        Assert.Equal(2m, item.StudentScore);
+    }
+
+    [Fact]
+    public async Task GetLeaderboardAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
+    {
+        var (teacher, student) = await SeedTeacherAndStudentAsync();
+        var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
+        student.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _resultService.GetLeaderboardAsync(student.Id, test.Id));
+    }
 }

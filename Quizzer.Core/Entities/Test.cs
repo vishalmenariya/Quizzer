@@ -166,10 +166,14 @@ public sealed class Test
             ?? throw new QuestionNotFoundException(questionId);
     }
 
-    private void EnsureCanModify(User actor, DateTime currentUtc)
+    public void EnsureCanModify(User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(actor);
         EnsureOwnerOrAdmin(actor);
+
+        if (IsArchived)
+            throw new TestNotAvailableException(Id, "Archived tests can no longer be modified.");
+
         EnsureNotStarted(currentUtc);
     }
 

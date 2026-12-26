@@ -30,30 +30,40 @@ namespace Quizzer.Data.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<Guid?>("ActorId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Details")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<Guid>("EntityId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<DateTime>("TimestampUtc")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActorId");
+                    b.HasIndex("Action")
+                        .HasDatabaseName("IX_AuditLogs_Action");
 
-                    b.ToTable("AuditLogs");
+                    b.HasIndex("ActorId")
+                        .HasDatabaseName("IX_AuditLogs_ActorId");
+
+                    b.HasIndex("TimestampUtc")
+                        .HasDatabaseName("IX_AuditLogs_TimestampUtc");
+
+                    b.ToTable("AuditLogs", (string)null);
                 });
 
             modelBuilder.Entity("Quizzer.Core.Entities.Option", b =>
@@ -301,7 +311,8 @@ namespace Quizzer.Data.Migrations
                 {
                     b.HasOne("Quizzer.Core.Entities.User", "Actor")
                         .WithMany()
-                        .HasForeignKey("ActorId");
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Actor");
                 });

@@ -3,7 +3,6 @@ using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -11,8 +10,6 @@ namespace Quizzer.ConsoleUI.Menus;
 
 public sealed class AdminUsersMenu
 {
-    private const string DateTimeFormat = "yyyy-MM-dd HH:mm";
-
     private readonly IAdminUserService _adminUserService;
 
     public AdminUsersMenu(IAdminUserService adminUserService)
@@ -38,25 +35,25 @@ public sealed class AdminUsersMenu
             switch (choice)
             {
                 case "1":
-                    await RunSafeAsync(() => ListAllUsersAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => ListAllUsersAsync(admin));
                     break;
                 case "2":
-                    await RunSafeAsync(() => ListActiveUsersAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => ListActiveUsersAsync(admin));
                     break;
                 case "3":
-                    await RunSafeAsync(() => FilterByRoleAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => FilterByRoleAsync(admin));
                     break;
                 case "4":
-                    await RunSafeAsync(() => CreateUserAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => CreateUserAsync(admin));
                     break;
                 case "5":
-                    await RunSafeAsync(() => ChangeRoleAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => ChangeRoleAsync(admin));
                     break;
                 case "6":
-                    await RunSafeAsync(() => ActivateUserAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => ActivateUserAsync(admin));
                     break;
                 case "7":
-                    await RunSafeAsync(() => DeactivateUserAsync(admin));
+                    await MenuRunner.RunSafeAsync(() => DeactivateUserAsync(admin));
                     break;
                 case "0":
                     return;
@@ -121,8 +118,7 @@ public sealed class AdminUsersMenu
         if (!newRole.HasValue)
             return;
 
-        var confirm = ConsolePrompt.ReadLine($"Change {target.Email} from {target.Role} to {newRole.Value}? (y/n)");
-        if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))
+        if (!ConsolePrompt.ReadConfirmation($"Change {target.Email} from {target.Role} to {newRole.Value}?"))
         {
             ConsolePrompt.PrintInfo("Cancelled.");
             return;
@@ -154,8 +150,7 @@ public sealed class AdminUsersMenu
         if (target is null)
             return;
 
-        var confirm = ConsolePrompt.ReadLine($"Deactivate {target.Email}? They will be blocked from signing in. (y/n)");
-        if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))
+        if (!ConsolePrompt.ReadConfirmation($"Deactivate {target.Email}? They will be blocked from signing in."))
         {
             ConsolePrompt.PrintInfo("Cancelled.");
             return;
@@ -176,7 +171,7 @@ public sealed class AdminUsersMenu
 
         ConsolePrompt.PrintHeader(header);
         PrintUsers(users, admin.Id);
-        var index = ReadIndexInRange("User number (0 to cancel)", 0, users.Count);
+        var index = ConsolePrompt.ReadIndexInRange("User number (0 to cancel)", 0, users.Count);
         return index == 0 ? null : users[index - 1];
     }
 
@@ -188,7 +183,7 @@ public sealed class AdminUsersMenu
         Console.WriteLine("3. Admin");
         Console.WriteLine("0. Cancel");
 
-        var choice = ReadIndexInRange("Role number", 0, 3);
+        var choice = ConsolePrompt.ReadIndexInRange("Role number", 0, 3);
         return choice switch
         {
             1 => UserRole.Student,
@@ -211,42 +206,8 @@ public sealed class AdminUsersMenu
             var u = users[i];
             var status = u.IsActive ? "Active" : "Inactive";
             var selfTag = u.Id == currentAdminId ? " <-- You" : string.Empty;
-            var createdLocal = u.CreatedAtUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var createdLocal = u.CreatedAtUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             Console.WriteLine($"{i + 1}. {u.Name} | {u.Email} | {u.Role} | {status} | Joined: {createdLocal}{selfTag}");
         }
-    }
-
-    private static int ReadIndexInRange(string label, int min, int max)
-    {
-        while (true)
-        {
-            var raw = ConsolePrompt.ReadRequired(label);
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
-                return value;
-            }
-
-            ConsolePrompt.PrintError($"Enter a whole number between {min} and {max}.");
-        }
-    }
-
-    private static async Task RunSafeAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-        }
-
-        ConsolePrompt.Pause();
     }
 }

@@ -30,7 +30,7 @@ public sealed class GeminiQuestionGeneratorTests
         }
         """;
 
-        var handler = new StubHttpMessageHandler(HttpStatusCode.OK, WrapGeminiResponse(innerJson));
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, WrapGeminiResponse(innerJson)));
         var generator = CreateGenerator(handler, apiKey: "test-secret-key");
 
         var drafts = await generator.GenerateAsync(SamplePrompt);
@@ -49,7 +49,7 @@ public sealed class GeminiQuestionGeneratorTests
     public async Task GenerateAsync_MarkdownFencedJson_StripsFencesAndParses()
     {
         var fenced = "```json\n{\"questions\":[{\"questionText\":\"Q1?\",\"options\":[{\"text\":\"A\",\"isCorrect\":true},{\"text\":\"B\",\"isCorrect\":false}]}]}\n```";
-        var handler = new StubHttpMessageHandler(HttpStatusCode.OK, WrapGeminiResponse(fenced));
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, WrapGeminiResponse(fenced)));
         var generator = CreateGenerator(handler);
 
         var drafts = await generator.GenerateAsync(SamplePrompt);
@@ -61,7 +61,7 @@ public sealed class GeminiQuestionGeneratorTests
     [Fact]
     public async Task GenerateAsync_MissingApiKey_ThrowsBeforeCallingHttp()
     {
-        var handler = new StubHttpMessageHandler(HttpStatusCode.OK, "{}");
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, "{}"));
         var generator = CreateGenerator(handler, apiKey: "");
 
         await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
@@ -75,7 +75,7 @@ public sealed class GeminiQuestionGeneratorTests
     [InlineData(HttpStatusCode.TooManyRequests, "rate limit")]
     public async Task GenerateAsync_ErrorStatus_ThrowsDescriptiveException(HttpStatusCode status, string expectedText)
     {
-        var handler = new StubHttpMessageHandler(status, "{}");
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(status, "{}"));
         var generator = CreateGenerator(handler);
 
         var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
@@ -83,9 +83,69 @@ public sealed class GeminiQuestionGeneratorTests
     }
 
     [Fact]
+    public async Task GenerateAsync_ErrorStatusWithJsonMessage_IncludesProviderDetail()
+    {
+        var errorBody = """{"error":{"code":404,"message":"Model retired. Use gemini-3.5-flash-lite."}}""";
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.NotFound, errorBody));
+        var generator = CreateGenerator(handler);
+
+        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("Model retired", ex.Message);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Timeout_ThrowsAiGenerationFailedException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new OperationCanceledException("Simulated timeout"));
+        var generator = CreateGenerator(handler);
+
+        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("timed out", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_NetworkFailure_ThrowsAiGenerationFailedException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new HttpRequestException("Host unreachable"));
+        var generator = CreateGenerator(handler);
+
+        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("Could not reach Gemini API", ex.Message);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_InvalidOuterJson_ThrowsAiGenerationFailedException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, "not-json"));
+        var generator = CreateGenerator(handler);
+
+        await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_InvalidInnerJson_ThrowsAiGenerationFailedException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, WrapGeminiResponse("{broken")));
+        var generator = CreateGenerator(handler);
+
+        await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_EmptyQuestionsArray_ThrowsAiGenerationFailedException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, WrapGeminiResponse("{\"questions\":[]}")));
+        var generator = CreateGenerator(handler);
+
+        await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+    }
+
+    [Fact]
     public async Task GenerateAsync_EmptyCandidates_ThrowsAiGenerationFailedException()
     {
-        var handler = new StubHttpMessageHandler(HttpStatusCode.OK, "{\"candidates\":[]}");
+        var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.OK, "{\"candidates\":[]}"));
         var generator = CreateGenerator(handler);
 
         await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
@@ -97,13 +157,19 @@ public sealed class GeminiQuestionGeneratorTests
         var options = new GeminiOptions
         {
             ApiKey = apiKey,
-            Model = "gemini-2.5-flash",
+            Model = "gemini-3.1-flash-lite",
             BaseUrl = "https://generativelanguage.googleapis.com",
             TimeoutSeconds = 10
         };
 
         return new GeminiQuestionGenerator(httpClient, options);
     }
+
+    private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, string body) =>
+        new(statusCode)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
 
     private static string WrapGeminiResponse(string modelText)
     {
@@ -125,15 +191,13 @@ public sealed class GeminiQuestionGeneratorTests
 
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
-        private readonly HttpStatusCode _statusCode;
-        private readonly string _body;
+        private readonly Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> _responder;
 
         public HttpRequestMessage? LastRequest { get; private set; }
 
-        public StubHttpMessageHandler(HttpStatusCode statusCode, string body)
+        public StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> responder)
         {
-            _statusCode = statusCode;
-            _body = body;
+            _responder = responder;
         }
 
         protected override Task<HttpResponseMessage> SendAsync(
@@ -141,10 +205,7 @@ public sealed class GeminiQuestionGeneratorTests
             CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(new HttpResponseMessage(_statusCode)
-            {
-                Content = new StringContent(_body, Encoding.UTF8, "application/json")
-            });
+            return Task.FromResult(_responder(request, cancellationToken));
         }
     }
 }

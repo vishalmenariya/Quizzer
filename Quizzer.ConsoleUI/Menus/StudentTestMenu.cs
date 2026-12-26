@@ -11,8 +11,6 @@ namespace Quizzer.ConsoleUI.Menus;
 
 public sealed class StudentTestMenu
 {
-    private const string DateTimeFormat = "yyyy-MM-dd HH:mm";
-
     private readonly IStudentTestService _studentTestService;
     private readonly IClock _clock;
 
@@ -36,13 +34,13 @@ public sealed class StudentTestMenu
             switch (choice)
             {
                 case "1":
-                    await RunSafeAsync(() => ListAvailableTestsAsync(student));
+                    await MenuRunner.RunSafeAsync(() => ListAvailableTestsAsync(student));
                     break;
                 case "2":
                     await StartOrResumeFlowAsync(student);
                     break;
                 case "3":
-                    await RunSafeAsync(() => ShowAttemptHistoryAsync(student));
+                    await MenuRunner.RunSafeAsync(() => ShowAttemptHistoryAsync(student));
                     break;
                 case "0":
                     return;
@@ -68,17 +66,10 @@ public sealed class StudentTestMenu
 
     private async Task StartOrResumeFlowAsync(User student)
     {
-        IReadOnlyList<StudentTestListingItem> tests;
-        try
-        {
-            tests = await _studentTestService.GetAvailableTestsAsync(student.Id);
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-            ConsolePrompt.Pause();
+        var tests = await MenuRunner.TryRunAsync<IReadOnlyList<StudentTestListingItem>>(async () =>
+            await _studentTestService.GetAvailableTestsAsync(student.Id));
+        if (tests is null)
             return;
-        }
 
         var liveTests = tests
             .Where(t => t.Status == TestStatus.Live && t.AttemptStatus is null or AttemptStatus.InProgress)
@@ -95,34 +86,17 @@ public sealed class StudentTestMenu
         PrintListings(liveTests);
         ConsolePrompt.PrintCancelHint();
 
-        int index;
-        try
-        {
-            index = ReadIndexInRange("Test number (0 to cancel)", 0, liveTests.Count);
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-
-        if (index == 0)
+        var index = TryReadIndexInRange("Test number (0 to cancel)", 0, liveTests.Count);
+        if (!index.HasValue || index.Value == 0)
             return;
 
-        var selected = liveTests[index - 1];
-        StudentAttemptSession session;
-        try
-        {
-            session = await _studentTestService.StartOrResumeAttemptAsync(
+        var selected = liveTests[index.Value - 1];
+        var session = await MenuRunner.TryRunAsync<StudentAttemptSession>(async () =>
+            await _studentTestService.StartOrResumeAttemptAsync(
                 studentId: student.Id,
-                testId: selected.TestId);
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-            ConsolePrompt.Pause();
+                testId: selected.TestId));
+        if (session is null)
             return;
-        }
 
         if (session.Attempt.Status != AttemptStatus.InProgress)
         {
@@ -154,8 +128,7 @@ public sealed class StudentTestMenu
             }
 
             var question = questions[currentIndex];
-            var screen = new QuestionScreenContext(currentIndex, remaining);
-            PrintQuestionScreen(session, state, screen);
+            PrintQuestionScreen(session, state, new QuestionScreenContext(currentIndex, remaining));
 
             var rawAction = ConsolePrompt.ReadLine("Action").Trim();
             if (rawAction.Equals("Q", StringComparison.OrdinalIgnoreCase))
@@ -185,16 +158,18 @@ public sealed class StudentTestMenu
 
             if (rawAction.Equals("J", StringComparison.OrdinalIgnoreCase))
             {
-                var target = TryReadJumpTarget(questions.Count);
+                var target = TryReadIndexInRange(
+                    $"Jump to question (1-{questions.Count}, or {ConsolePrompt.CancelCommand})",
+                    1,
+                    questions.Count);
                 if (target.HasValue)
-                    currentIndex = target.Value;
+                    currentIndex = target.Value - 1;
                 continue;
             }
 
             if (rawAction.Equals("C", StringComparison.OrdinalIgnoreCase))
             {
-                var expired = await TrySaveAnswerAsync(state, question.Id, null);
-                if (expired)
+                if (await TrySaveAnswerAsync(state, question.Id, null))
                     return;
                 continue;
             }
@@ -202,8 +177,7 @@ public sealed class StudentTestMenu
             if (rawAction.Equals("S", StringComparison.OrdinalIgnoreCase))
             {
                 var answeredCount = state.Selections.Values.Count(id => id.HasValue);
-                var submitted = await TryManualSubmitAsync(state, questions.Count - answeredCount);
-                if (submitted)
+                if (await TryManualSubmitAsync(state, questions.Count - answeredCount))
                     return;
                 continue;
             }
@@ -212,8 +186,7 @@ public sealed class StudentTestMenu
                 && optionNum >= 1 && optionNum <= question.Options.Count)
             {
                 var optionId = question.Options[optionNum - 1].Id;
-                var expired = await TrySaveAnswerAsync(state, question.Id, optionId);
-                if (expired)
+                if (await TrySaveAnswerAsync(state, question.Id, optionId))
                     return;
 
                 if (currentIndex < questions.Count - 1)
@@ -225,18 +198,15 @@ public sealed class StudentTestMenu
         }
     }
 
-    private static int? TryReadJumpTarget(int questionCount)
+    private static int? TryReadIndexInRange(string label, int min, int max)
     {
         try
         {
-            return ReadIndexInRange(
-                $"Jump to question (1-{questionCount}, or {ConsolePrompt.CancelCommand})",
-                1,
-                questionCount) - 1;
+            return ConsolePrompt.ReadIndexInRange(label, min, max);
         }
         catch (InputCancelledException)
         {
-            ConsolePrompt.PrintInfo("Jump cancelled.");
+            ConsolePrompt.PrintInfo("Cancelled.");
             return null;
         }
     }
@@ -273,8 +243,8 @@ public sealed class StudentTestMenu
             ? $"You have {unansweredCount} unanswered question(s). Submit anyway? (y/n)"
             : "Submit test now? You cannot change answers afterwards. (y/n)";
 
-        var confirm = ConsolePrompt.ReadLine(warning);
-        if (!confirm.Equals("y", StringComparison.OrdinalIgnoreCase))
+        var raw = ConsolePrompt.ReadLine(warning);
+        if (ConsolePrompt.IsCancelCommand(raw) || !raw.Equals("y", StringComparison.OrdinalIgnoreCase))
             return false;
 
         await AutoFinalizeAndPrintAsync(state);
@@ -320,7 +290,7 @@ public sealed class StudentTestMenu
         for (var i = 0; i < attempts.Count; i++)
         {
             var a = attempts[i];
-            var startedLocal = a.StartedAtUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var startedLocal = a.StartedAtUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             var scoreText = a.Status == AttemptStatus.InProgress
                 ? "In Progress"
                 : $"{a.Score:0.##} / {a.TotalPoints:0.##}";
@@ -334,8 +304,8 @@ public sealed class StudentTestMenu
         for (var i = 0; i < tests.Count; i++)
         {
             var t = tests[i];
-            var startLocal = t.StartTimeUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
-            var endLocal = t.EndTimeUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var startLocal = t.StartTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
+            var endLocal = t.EndTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             var attemptTag = t.AttemptStatus switch
             {
                 null => "Not Started",
@@ -358,11 +328,8 @@ public sealed class StudentTestMenu
         var answeredCount = state.Selections.Values.Count(id => id.HasValue);
         var totalQuestions = session.Questions.Count;
 
-        var timeDisplay = screen.Remaining.TotalHours >= 1
-            ? screen.Remaining.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
-            : screen.Remaining.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
-
-        ConsolePrompt.PrintHeader($"{session.TestTitle} | Q{screen.CurrentIndex + 1}/{totalQuestions} | Time Left: {timeDisplay} | Answered: {answeredCount}/{totalQuestions}");
+        ConsolePrompt.PrintHeader(
+            $"{session.TestTitle} | Q{screen.CurrentIndex + 1}/{totalQuestions} | Time Left: {ReportPrinter.FormatDuration(screen.Remaining)} | Answered: {answeredCount}/{totalQuestions}");
         Console.WriteLine($"Topic: {question.TopicName} | Points: {question.Points:0.##}");
         Console.WriteLine();
         Console.WriteLine(question.QuestionText);
@@ -387,40 +354,6 @@ public sealed class StudentTestMenu
             ConsolePrompt.PrintSuccess($"'{summary.TestTitle}' submitted!");
 
         ConsolePrompt.PrintSuccess($"Score: {summary.Score:0.##} / {summary.TotalPoints:0.##} (Answered {summary.AnsweredCount}/{summary.TotalQuestions})");
-    }
-
-    private static int ReadIndexInRange(string label, int min, int max)
-    {
-        while (true)
-        {
-            var raw = ConsolePrompt.ReadRequired(label);
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
-                return value;
-            }
-
-            ConsolePrompt.PrintError($"Enter a whole number between {min} and {max}.");
-        }
-    }
-
-    private static async Task RunSafeAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-        }
-
-        ConsolePrompt.Pause();
     }
 
     private sealed record ActiveAttemptState(

@@ -10,6 +10,8 @@ namespace Quizzer.Data.External.Gemini;
 
 public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
 {
+    private const int MaxErrorDetailLength = 300;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -52,12 +54,13 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
 
-        HttpResponseMessage response;
-        string responseBody;
         try
         {
-            response = await _httpClient.SendAsync(request, timeoutCts.Token);
-            responseBody = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+            using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
+            var responseBody = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+
+            EnsureSuccessStatus(response.StatusCode, responseBody);
+            return ParseDraftsFromResponse(responseBody);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -68,12 +71,6 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         {
             throw new AiGenerationFailedException(
                 $"Could not reach Gemini API: {ex.Message}", ex);
-        }
-
-        using (response)
-        {
-            EnsureSuccessStatus(response.StatusCode);
-            return ParseDraftsFromResponse(responseBody);
         }
     }
 
@@ -169,25 +166,58 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         return JsonSerializer.Serialize(body);
     }
 
-    private void EnsureSuccessStatus(HttpStatusCode statusCode)
+    private void EnsureSuccessStatus(HttpStatusCode statusCode, string responseBody)
     {
         var code = (int)statusCode;
         if (code is >= 200 and <= 299)
             return;
 
+        var detail = ExtractErrorMessage(responseBody);
+        var suffix = detail is null ? string.Empty : $" Details: {detail}";
+
         var message = statusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                "Gemini rejected the API key. Verify GEMINI_API_KEY and API permissions.",
+                $"Gemini rejected the API key. Verify GEMINI_API_KEY and API permissions.{suffix}",
             HttpStatusCode.NotFound =>
-                $"Gemini model '{_options.Model}' was not found. Update Gemini:Model in appsettings.json.",
+                $"Gemini model '{_options.Model}' was not found. Update Gemini:Model in appsettings.json.{suffix}",
             HttpStatusCode.TooManyRequests =>
-                "Gemini rate limit or quota exceeded. Wait a moment and try again.",
-            _ => $"Gemini API returned HTTP {code} ({statusCode})."
+                $"Gemini rate limit or quota exceeded. Wait a moment and try again.{suffix}",
+            _ => $"Gemini API returned HTTP {code} ({statusCode}).{suffix}"
         };
 
         throw new AiGenerationFailedException(message);
     }
+
+    private static string? ExtractErrorMessage(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody))
+            return null;
+
+        var trimmed = responseBody.Trim();
+        if (trimmed == "{}")
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.TryGetProperty("error", out var errorObj)
+                && errorObj.TryGetProperty("message", out var messageProp)
+                && messageProp.ValueKind == JsonValueKind.String)
+            {
+                return Truncate(messageProp.GetString()!.Trim(), MaxErrorDetailLength);
+            }
+        }
+        catch (JsonException)
+        {
+            // Non-JSON error body; fall through to raw preview.
+        }
+
+        return Truncate(trimmed, MaxErrorDetailLength);
+    }
+
+    private static string Truncate(string value, int maxLength) =>
+        value.Length <= maxLength ? value : $"{value[..maxLength]}...";
 
     private static IReadOnlyList<GeneratedQuestionDraft> ParseDraftsFromResponse(string responseBody)
     {

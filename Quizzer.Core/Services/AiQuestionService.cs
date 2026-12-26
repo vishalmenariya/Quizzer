@@ -1,6 +1,5 @@
 ﻿using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
-using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
@@ -16,7 +15,6 @@ public sealed class AiQuestionService : IAiQuestionService
     private readonly IAuditService _audit;
     private readonly IClock _clock;
 
-    // 6 distinct DI-injected dependencies wired by the container.
     public AiQuestionService(
         ITestRepository tests,
         ITopicRepository topics,
@@ -41,15 +39,15 @@ public sealed class AiQuestionService : IAiQuestionService
         ArgumentNullException.ThrowIfNull(request);
         request.EnsureValid();
 
-        var actor = await FindAuthorizedActorAsync(actorId, "generate AI questions");
+        var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "generate AI questions");
         var test = await FindRequiredTestWithDetailsAsync(request.TestId);
-        EnsureCanModifyTest(test, actor);
+        test.EnsureCanModify(actor, _clock.UtcNow);
 
         var topic = await FindRequiredTopicAsync(request.TopicId);
         var prompt = new AiPromptSpec(topic.Name, request.Difficulty, request.Count, request.FocusArea);
 
         var drafts = await _generator.GenerateAsync(prompt, cancellationToken);
-        return ValidateAndNormalizeDrafts(drafts);
+        return ValidateAndNormalizeDrafts(drafts, request.Count);
     }
 
     public async Task<IReadOnlyList<Question>> SaveDraftsAsync(
@@ -59,10 +57,10 @@ public sealed class AiQuestionService : IAiQuestionService
         ArgumentNullException.ThrowIfNull(request);
         request.EnsureValid();
 
-        var actor = await FindAuthorizedActorAsync(actorId, "save AI-generated questions");
+        var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "save AI-generated questions");
         var test = await FindRequiredTestWithDetailsAsync(request.TestId);
         var now = _clock.UtcNow;
-        EnsureCanModifyTest(test, actor);
+        test.EnsureCanModify(actor, now);
 
         await FindRequiredTopicAsync(request.TopicId);
 
@@ -83,23 +81,6 @@ public sealed class AiQuestionService : IAiQuestionService
         return questions;
     }
 
-    private async Task<User> FindAuthorizedActorAsync(Guid actorId, string action)
-    {
-        if (actorId == Guid.Empty)
-            throw new ArgumentException("Actor ID cannot be empty.", nameof(actorId));
-
-        var actor = await _users.FindByIdAsync(actorId)
-            ?? throw new UserNotFoundException(actorId);
-
-        if (!actor.IsActive)
-            throw new AccountDeactivatedException();
-
-        if (actor.Role is not (UserRole.Teacher or UserRole.Admin))
-            throw new UnauthorizedRoleException(actor.Role, action);
-
-        return actor;
-    }
-
     private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
     {
         return await _tests.FindByIdWithDetailsAsync(testId)
@@ -112,19 +93,9 @@ public sealed class AiQuestionService : IAiQuestionService
             ?? throw new TopicNotFoundException(topicId);
     }
 
-    private void EnsureCanModifyTest(Test test, User actor)
-    {
-        test.EnsureCanViewDetails(actor);
-
-        if (test.IsArchived)
-            throw new TestNotAvailableException(test.Id, "Cannot add questions to an archived test.");
-
-        if (test.Schedule.HasStarted(_clock.UtcNow))
-            throw new TestAlreadyStartedException(test.Id);
-    }
-
     private static IReadOnlyList<GeneratedQuestionDraft> ValidateAndNormalizeDrafts(
-        IReadOnlyList<GeneratedQuestionDraft> rawDrafts)
+        IReadOnlyList<GeneratedQuestionDraft> rawDrafts,
+        int expectedCount)
     {
         if (rawDrafts is null || rawDrafts.Count == 0)
             throw new AiGenerationFailedException("The AI provider returned no questions.");
@@ -152,6 +123,10 @@ public sealed class AiQuestionService : IAiQuestionService
 
             normalized.Add(new GeneratedQuestionDraft(draft.QuestionText.Trim(), cleanOptions));
         }
+
+        if (normalized.Count != expectedCount)
+            throw new AiGenerationFailedException(
+                $"Expected {expectedCount} question(s), but the AI provider returned {normalized.Count}.");
 
         return normalized;
     }

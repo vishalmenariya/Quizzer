@@ -253,4 +253,71 @@ public sealed class AiQuestionServiceTests
             new GeneratedOptionDraft("Distractor B", false),
             new GeneratedOptionDraft("Distractor C", false)
         ]);
+
+    [Fact]
+    public async Task GenerateDraftsAsync_ByAdminOnOtherTeachersTest_Succeeds()
+    {
+        var (_, test, topic) = await SeedTeacherTestAndTopicAsync();
+        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        _generator.DraftsToReturn = [CreateValidDraft("Q1?"), CreateValidDraft("Q2?")];
+
+        var drafts = await _service.GenerateDraftsAsync(admin.Id, BuildGenerateRequest(test.Id, topic.Id));
+
+        Assert.Equal(2, drafts.Count);
+    }
+
+    [Fact]
+    public async Task GenerateDraftsAsync_CountMismatch_ThrowsAiGenerationFailedException()
+    {
+        var (teacher, test, topic) = await SeedTeacherTestAndTopicAsync();
+        _generator.DraftsToReturn = [CreateValidDraft("Only one question?")];
+
+        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() =>
+            _service.GenerateDraftsAsync(teacher.Id, BuildGenerateRequest(test.Id, topic.Id)));
+
+        Assert.Contains("Expected 2", ex.Message);
+    }
+
+    [Fact]
+    public async Task GenerateDraftsAsync_TooManyOptions_ThrowsAiGenerationFailedException()
+    {
+        var (teacher, test, topic) = await SeedTeacherTestAndTopicAsync();
+        _generator.DraftsToReturn =
+        [
+            new GeneratedQuestionDraft("Too many options?",
+            [
+                new GeneratedOptionDraft("Opt 1", true),
+                new GeneratedOptionDraft("Opt 2", false),
+                new GeneratedOptionDraft("Opt 3", false),
+                new GeneratedOptionDraft("Opt 4", false),
+                new GeneratedOptionDraft("Opt 5", false),
+                new GeneratedOptionDraft("Opt 6", false),
+                new GeneratedOptionDraft("Opt 7", false)
+            ])
+        ];
+
+        await Assert.ThrowsAsync<AiGenerationFailedException>(() =>
+            _service.GenerateDraftsAsync(teacher.Id, BuildGenerateRequest(test.Id, topic.Id)));
+    }
+
+    [Fact]
+    public async Task GenerateDraftsAsync_EmptyQuestionText_ThrowsAiGenerationFailedException()
+    {
+        var (teacher, test, topic) = await SeedTeacherTestAndTopicAsync();
+        _generator.DraftsToReturn = [CreateValidDraft("   ")];
+
+        await Assert.ThrowsAsync<AiGenerationFailedException>(() =>
+            _service.GenerateDraftsAsync(teacher.Id, BuildGenerateRequest(test.Id, topic.Id)));
+    }
+
+    [Fact]
+    public async Task GenerateDraftsAsync_DeactivatedStaff_ThrowsAccountDeactivatedException()
+    {
+        var (teacher, test, topic) = await SeedTeacherTestAndTopicAsync();
+        teacher.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GenerateDraftsAsync(teacher.Id, BuildGenerateRequest(test.Id, topic.Id)));
+        Assert.Equal(0, _generator.CallCount);
+    }
 }
