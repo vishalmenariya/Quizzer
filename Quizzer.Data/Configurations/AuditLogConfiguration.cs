@@ -36,5 +36,14 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.HasIndex(l => l.TimestampUtc)
             .HasDatabaseName("IX_AuditLogs_TimestampUtc");
+
+        builder.HasIndex(l => l.TimestampUtc)
+            .HasDatabaseName("IX_AuditLogs_TimestampUtc");
+
+        builder.HasIndex(l => l.ActorId)
+            .HasDatabaseName("IX_AuditLogs_ActorId");
+
+        builder.HasIndex(l => l.Action)
+            .HasDatabaseName("IX_AuditLogs_Action");
     }
 }

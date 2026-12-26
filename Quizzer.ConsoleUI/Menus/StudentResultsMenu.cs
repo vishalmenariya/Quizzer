@@ -2,7 +2,6 @@
 using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -10,8 +9,6 @@ namespace Quizzer.ConsoleUI.Menus;
 
 public sealed class StudentResultsMenu
 {
-    private const string DateTimeFormat = "yyyy-MM-dd HH:mm";
-
     private readonly IResultService _resultService;
     private readonly IStudentTestService _studentTestService;
 
@@ -34,10 +31,10 @@ public sealed class StudentResultsMenu
             switch (choice)
             {
                 case "1":
-                    await RunSafeAsync(() => ViewAttemptResultFlowAsync(student));
+                    await MenuRunner.RunSafeAsync(() => ViewAttemptResultFlowAsync(student));
                     break;
                 case "2":
-                    await RunSafeAsync(() => ViewLeaderboardFlowAsync(student));
+                    await MenuRunner.RunSafeAsync(() => ViewLeaderboardFlowAsync(student));
                     break;
                 case "0":
                     return;
@@ -67,7 +64,7 @@ public sealed class StudentResultsMenu
         }
 
         ConsolePrompt.PrintCancelHint();
-        var index = ReadIndexInRange("Attempt number (0 to cancel)", 0, finalized.Count);
+        var index = ConsolePrompt.ReadIndexInRange("Attempt number (0 to cancel)", 0, finalized.Count);
         if (index == 0)
             return;
 
@@ -91,7 +88,7 @@ public sealed class StudentResultsMenu
         for (var i = 0; i < completedTests.Count; i++)
         {
             var t = completedTests[i];
-            var endLocal = t.EndTimeUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var endLocal = t.EndTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             var myScore = t.StudentScore.HasValue
                 ? $"Your score: {t.StudentScore:0.##}/{t.TotalPoints:0.##}"
                 : "Not attempted";
@@ -99,7 +96,7 @@ public sealed class StudentResultsMenu
         }
 
         ConsolePrompt.PrintCancelHint();
-        var index = ReadIndexInRange("Test number (0 to cancel)", 0, completedTests.Count);
+        var index = ConsolePrompt.ReadIndexInRange("Test number (0 to cancel)", 0, completedTests.Count);
         if (index == 0)
             return;
 
@@ -107,7 +104,7 @@ public sealed class StudentResultsMenu
             actorId: student.Id,
             testId: completedTests[index - 1].TestId);
 
-        PrintLeaderboard(leaderboard, student.Id);
+        ReportPrinter.PrintLeaderboard(leaderboard, student.Id);
     }
 
     private static void PrintResultView(AttemptResultView result)
@@ -115,11 +112,11 @@ public sealed class StudentResultsMenu
         var s = result.Summary;
         ConsolePrompt.PrintHeader($"RESULT - {s.TestTitle}");
         Console.WriteLine($"Status: {s.Status} | Score: {s.Score:0.##} / {s.TotalPoints:0.##} ({result.Percentage:0.##}%)");
-        Console.WriteLine($"Answered: {s.AnsweredCount}/{s.TotalQuestions} | Time Taken: {FormatDuration(result.TimeTaken)}");
+        Console.WriteLine($"Answered: {s.AnsweredCount}/{s.TotalQuestions} | Time Taken: {ReportPrinter.FormatDuration(result.TimeTaken)}");
 
         if (!result.AreAnswersRevealed || result.Review is null)
         {
-            var unlockLocal = result.AnswersUnlockAtUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var unlockLocal = result.AnswersUnlockAtUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             ConsolePrompt.PrintInfo($"Question review and topic accuracy unlock after the test closes ({unlockLocal} local).");
             return;
         }
@@ -148,63 +145,5 @@ public sealed class StudentResultsMenu
             if (q.Outcome != AnswerOutcome.Correct)
                 Console.WriteLine($"   Correct answer: {q.CorrectOptionText}");
         }
-    }
-
-    private static void PrintLeaderboard(LeaderboardView leaderboard, Guid currentStudentId)
-    {
-        ConsolePrompt.PrintHeader($"LEADERBOARD - {leaderboard.TestTitle}");
-        if (leaderboard.Entries.Count == 0)
-        {
-            ConsolePrompt.PrintInfo("No finalized attempts recorded for this test.");
-            return;
-        }
-
-        foreach (var entry in leaderboard.Entries)
-        {
-            var marker = entry.StudentId == currentStudentId ? " <-- You" : string.Empty;
-            Console.WriteLine(
-                $"#{entry.Rank} | {entry.StudentName} | {entry.Score:0.##}/{entry.TotalPoints:0.##} ({entry.Percentage:0.##}%) | {FormatDuration(entry.TimeTaken)} | {entry.Status}{marker}");
-        }
-    }
-
-    private static string FormatDuration(TimeSpan duration)
-    {
-        return duration.TotalHours >= 1
-            ? duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
-            : duration.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
-    }
-
-    private static int ReadIndexInRange(string label, int min, int max)
-    {
-        while (true)
-        {
-            var raw = ConsolePrompt.ReadRequired(label);
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
-                return value;
-            }
-
-            ConsolePrompt.PrintError($"Enter a whole number between {min} and {max}.");
-        }
-    }
-
-    private static async Task RunSafeAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-        }
-
-        ConsolePrompt.Pause();
     }
 }

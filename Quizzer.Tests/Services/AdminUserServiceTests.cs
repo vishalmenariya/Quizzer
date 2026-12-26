@@ -157,6 +157,16 @@ public sealed class AdminUserServiceTests
     }
 
     [Fact]
+    public async Task GetAllUsersAsync_DeactivatedAdmin_ThrowsAccountDeactivatedException()
+    {
+        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        admin.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GetAllUsersAsync(admin.Id));
+    }
+
+    [Fact]
     public async Task GetUsersByRoleAsync_FiltersStrictlyByRole()
     {
         var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
@@ -170,12 +180,14 @@ public sealed class AdminUserServiceTests
     }
 
     [Fact]
-    public async Task GetUserByEmailAsync_UnknownEmail_ThrowsUserNotFoundException()
+    public async Task GetUserByEmailAsync_UnknownEmail_ThrowsUserNotFoundExceptionWithEmail()
     {
         var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
 
-        await Assert.ThrowsAsync<UserNotFoundException>(() =>
+        var ex = await Assert.ThrowsAsync<UserNotFoundException>(() =>
             _service.GetUserByEmailAsync(admin.Id, "missing@quizzer.com"));
+
+        Assert.Contains("missing@quizzer.com", ex.Message);
     }
 
     private async Task<User> SeedUserAsync(string name, string email, UserRole role)

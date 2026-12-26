@@ -14,7 +14,6 @@ public sealed class AuthService : IAuthService
     private readonly IAuditService _audit;
     private readonly IClock _clock;
 
-    // Constructor uses 4 DI-injected dependencies (distinct types wired by the container, not manual call-site arguments).
     public AuthService(
         IUserRepository users,
         IPasswordHasher passwordHasher,
@@ -36,7 +35,7 @@ public sealed class AuthService : IAuthService
 
         var user = CreateUser(request);
         await _users.AddAsync(user);
-        await RecordAuditAsync(user.Id, "USER_REGISTERED", $"Role: {user.Role}");
+        await RecordAuditAsync(user.Id, AuditActions.UserRegistered, $"Role: {user.Role}");
 
         return user;
     }
@@ -48,36 +47,34 @@ public sealed class AuthService : IAuthService
         var user = await _users.FindByEmailAsync(credentials.Email);
 
         EnsureValidCredentials(user, credentials.Password);
-        EnsureAccountIsActive(user!);
+        if (!user!.IsActive)
+            throw new AccountDeactivatedException();
 
-        await RecordAuditAsync(user!.Id, "USER_LOGGED_IN", user.Email);
+        await RecordAuditAsync(user.Id, AuditActions.UserLoggedIn, user.Email);
         return user;
     }
 
-    public async Task ChangePasswordAsync(ChangePasswordRequest request)
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var user = await FindRequiredUserAsync(request.UserId);
+        var user = await ServiceGuards.FindActiveUserAsync(_users, userId);
         EnsureValidCredentials(user, request.CurrentPassword);
 
         var newHash = _passwordHasher.Hash(request.NewPassword);
         user.UpdatePasswordHash(newHash);
 
         await _users.UpdateAsync(user);
-        await RecordAuditAsync(user.Id, "PASSWORD_CHANGED", user.Email);
+        await RecordAuditAsync(user.Id, AuditActions.PasswordChanged, user.Email);
     }
 
     public async Task UpdateProfileNameAsync(Guid userId, string newName)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException("User ID cannot be empty.", nameof(userId));
-
-        var user = await FindRequiredUserAsync(userId);
+        var user = await ServiceGuards.FindActiveUserAsync(_users, userId);
         user.UpdateName(newName);
 
         await _users.UpdateAsync(user);
-        await RecordAuditAsync(user.Id, "PROFILE_UPDATED", $"New name: {user.Name}");
+        await RecordAuditAsync(user.Id, AuditActions.ProfileUpdated, $"New name: {user.Name}");
     }
 
     private async Task EnsureEmailIsAvailableAsync(string normalizedEmail)
@@ -99,22 +96,10 @@ public sealed class AuthService : IAuthService
             throw new InvalidCredentialsException();
     }
 
-    private static void EnsureAccountIsActive(User user)
-    {
-        if (!user.IsActive)
-            throw new AccountDeactivatedException();
-    }
-
     private static void EnsureSelfRegistrationRoleAllowed(UserRole role)
     {
         if (role != UserRole.Student)
             throw new SelfRegistrationRoleNotAllowedException(role);
-    }
-
-    private async Task<User> FindRequiredUserAsync(Guid userId)
-    {
-        var user = await _users.FindByIdAsync(userId);
-        return user ?? throw new InvalidCredentialsException();
     }
 
     private Task RecordAuditAsync(Guid userId, string action, string details)

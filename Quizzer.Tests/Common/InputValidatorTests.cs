@@ -94,4 +94,35 @@ public sealed class InputValidatorTests
     {
         Assert.Throws<ArgumentException>(() => InputValidator.ValidateTopicName(input));
     }
+
+    [Theory]
+    [InlineData("C# Fundamentals")]
+    [InlineData("ASP.NET Core (v10): Intro")]
+    public void ValidateTestTitle_ValidInput_ReturnsTrimmed(string input)
+    {
+        Assert.Equal(input, InputValidator.ValidateTestTitle($"  {input}  "));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("AB")]
+    [InlineData("#StartsWithSymbol")]
+    public void ValidateTestTitle_InvalidInput_ThrowsArgumentException(string input)
+    {
+        Assert.Throws<ArgumentException>(() => InputValidator.ValidateTestTitle(input));
+    }
+
+    [Fact]
+    public void ValidateTestDescription_NullOrTooLong_HandlesCorrectly()
+    {
+        Assert.Equal(string.Empty, InputValidator.ValidateTestDescription(null));
+        Assert.Throws<ArgumentException>(() => InputValidator.ValidateTestDescription(new string('a', 501)));
+    }
+
+    [Fact]
+    public void ValidateRequiredText_EnforcesMaxLength()
+    {
+        Assert.Equal("hello", InputValidator.ValidateRequiredText("  hello  ", maxLength: 10, "field"));
+        Assert.Throws<ArgumentException>(() => InputValidator.ValidateRequiredText("123456", maxLength: 5, "field"));
+    }
 }

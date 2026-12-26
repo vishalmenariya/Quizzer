@@ -7,22 +7,22 @@ namespace Quizzer.Data.Repositories;
 
 public sealed class AuditLogRepository : IAuditLogRepository
 {
-    private readonly AppDbContext _dbContext;
+    private readonly AppDbContext _db;
 
-    public AuditLogRepository(AppDbContext dbContext)
+    public AuditLogRepository(AppDbContext db)
     {
-        _dbContext = dbContext;
+        _db = db;
     }
 
     public async Task AddAsync(AuditLog log)
     {
-        await _dbContext.AuditLogs.AddAsync(log);
-        await _dbContext.SaveChangesAsync();
+        await _db.AuditLogs.AddAsync(log);
+        await _db.SaveChangesAsync();
     }
 
     public async Task<IReadOnlyList<AuditLog>> GetRecentAsync(int count)
     {
-        return await _dbContext.AuditLogs
+        return await _db.AuditLogs
             .AsNoTracking()
             .Include(a => a.Actor)
             .OrderByDescending(a => a.TimestampUtc)
@@ -35,7 +35,7 @@ public sealed class AuditLogRepository : IAuditLogRepository
         ArgumentNullException.ThrowIfNull(filter);
         filter.EnsureValid();
 
-        var query = _dbContext.AuditLogs
+        var query = _db.AuditLogs
             .AsNoTracking()
             .Include(a => a.Actor)
             .AsQueryable();

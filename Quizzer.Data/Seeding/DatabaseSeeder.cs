@@ -9,7 +9,7 @@ namespace Quizzer.Data.Seeding;
 public sealed class DatabaseSeeder
 {
     public const string DefaultAdminEmail = "admin@quizzer.local";
-    public const string DefaultAdminPassword = "Admin@123";
+    private const string FallbackDevAdminPassword = "Admin@123";
 
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _passwordHasher;
@@ -34,13 +34,18 @@ public sealed class DatabaseSeeder
         if (await _users.ExistsByEmailAsync(normalizedEmail))
             return;
 
-        var passwordHash = _passwordHasher.Hash(DefaultAdminPassword);
+        var configuredPassword = Environment.GetEnvironmentVariable("QUIZZER_ADMIN_PASSWORD");
+        var seedPassword = string.IsNullOrWhiteSpace(configuredPassword)
+            ? FallbackDevAdminPassword
+            : InputValidator.ValidatePassword(configuredPassword, "QUIZZER_ADMIN_PASSWORD");
+
+        var passwordHash = _passwordHasher.Hash(seedPassword);
         var registration = new UserRegistration("System Admin", DefaultAdminEmail, passwordHash, UserRole.Admin);
         var admin = new User(registration, _clock.UtcNow);
 
         await _users.AddAsync(admin);
 
-        var auditEvent = new AuditEvent("ADMIN_SEEDED", nameof(User), admin.Id, "Default admin account created.");
+        var auditEvent = new AuditEvent(AuditActions.AdminSeeded, nameof(User), admin.Id, "Default admin account created.");
         await _audit.RecordSystemActionAsync(auditEvent);
     }
 }

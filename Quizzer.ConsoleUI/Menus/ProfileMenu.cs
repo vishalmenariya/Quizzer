@@ -1,7 +1,6 @@
 ﻿using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -29,10 +28,10 @@ public sealed class ProfileMenu
             switch (choice)
             {
                 case "1":
-                    await RunSafeAsync(() => UpdateNameAsync(currentUser));
+                    await MenuRunner.RunSafeAsync(() => UpdateNameAsync(currentUser));
                     break;
                 case "2":
-                    await RunSafeAsync(() => ChangePasswordAsync(currentUser));
+                    await MenuRunner.RunSafeAsync(() => ChangePasswordAsync(currentUser));
                     break;
                 case "0":
                     return;
@@ -57,27 +56,8 @@ public sealed class ProfileMenu
         var currentPassword = ConsolePrompt.ReadPassword("Current password");
         var newPassword = ConsolePrompt.ReadNewPassword("New password");
 
-        var request = new ChangePasswordRequest(currentUser.Id, currentPassword, newPassword);
-        await _authService.ChangePasswordAsync(request);
+        var request = new ChangePasswordRequest(currentPassword, newPassword);
+        await _authService.ChangePasswordAsync(currentUser.Id, request);
         ConsolePrompt.PrintSuccess("Password changed successfully.");
-    }
-
-    private static async Task RunSafeAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-        }
-
-        ConsolePrompt.Pause();
     }
 }

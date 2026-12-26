@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Services;
@@ -36,7 +37,7 @@ public sealed class StudentTestServiceTests
         Assert.Equal(AttemptStatus.InProgress, session.Attempt.Status);
         Assert.Equal(2, session.Questions.Count);
         Assert.Equal(NowUtc.AddHours(1).AddMinutes(30), session.EffectiveDeadlineUtc);
-        Assert.Equal("ATTEMPT_STARTED", _audit.Recorded.Single().Event.Action);
+        Assert.Equal(AuditActions.AttemptStarted, _audit.Recorded.Single().Event.Action);
     }
 
     [Fact]
@@ -356,5 +357,15 @@ public sealed class StudentTestServiceTests
 
         await _tests.AddAsync(test);
         return test;
+    }
+
+    [Fact]
+    public async Task GetAvailableTestsAsync_DeactivatedStudent_ThrowsAccountDeactivatedException()
+    {
+        var (_, student) = await SeedTeacherAndStudentAsync();
+        student.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GetAvailableTestsAsync(student.Id));
     }
 }

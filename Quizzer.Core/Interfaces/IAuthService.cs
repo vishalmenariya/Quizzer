@@ -7,6 +7,6 @@ public interface IAuthService
 {
     Task<User> RegisterAsync(RegisterUserRequest request);
     Task<User> LoginAsync(LoginCredentials credentials);
-    Task ChangePasswordAsync(ChangePasswordRequest request);
+    Task ChangePasswordAsync(Guid userId, ChangePasswordRequest request);
     Task UpdateProfileNameAsync(Guid userId, string newName);
 }

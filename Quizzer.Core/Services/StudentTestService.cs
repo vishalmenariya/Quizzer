@@ -14,8 +14,8 @@ public sealed class StudentTestService : IStudentTestService
     private readonly IUserRepository _users;
     private readonly IAuditService _audit;
     private readonly IClock _clock;
+    private readonly AttemptAutoSubmitter _autoSubmitter;
 
-    // Constructor uses 5 DI-injected dependencies (distinct types wired by the container, not manual call-site arguments).
     public StudentTestService(
         ITestRepository tests,
         ITestAttemptRepository attempts,
@@ -28,11 +28,12 @@ public sealed class StudentTestService : IStudentTestService
         _users = users;
         _audit = audit;
         _clock = clock;
+        _autoSubmitter = new AttemptAutoSubmitter(attempts, audit, clock);
     }
 
     public async Task<IReadOnlyList<StudentTestListingItem>> GetAvailableTestsAsync(Guid studentId)
     {
-        var student = await FindAuthorizedStudentAsync(studentId, "view available tests");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "view available tests");
         var (attempts, _) = await LoadAndSyncAttemptsAsync(student.Id);
 
         var tests = await _tests.GetAvailableForStudentsAsync();
@@ -49,9 +50,9 @@ public sealed class StudentTestService : IStudentTestService
 
     public async Task<StudentAttemptSession> StartOrResumeAttemptAsync(Guid studentId, Guid testId)
     {
-        EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
 
-        var student = await FindAuthorizedStudentAsync(studentId, "take tests");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "take tests");
         var test = await FindRequiredTestWithDetailsAsync(testId);
         var existing = await _attempts.FindByTestAndStudentAsync(testId, student.Id);
 
@@ -65,7 +66,7 @@ public sealed class StudentTestService : IStudentTestService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var student = await FindAuthorizedStudentAsync(studentId, "save answers");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "save answers");
         var attempt = await FindOwnedAttemptAsync(student.Id, request.AttemptId);
         attempt.EnsureInProgress();
 
@@ -75,7 +76,7 @@ public sealed class StudentTestService : IStudentTestService
 
         if (now > deadline)
         {
-            await AutoSubmitAttemptAsync(attempt, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
             throw new AttemptExpiredException(attempt.Id);
         }
 
@@ -93,7 +94,7 @@ public sealed class StudentTestService : IStudentTestService
 
     public async Task<AttemptSummary> SubmitAttemptAsync(Guid studentId, Guid attemptId)
     {
-        var student = await FindAuthorizedStudentAsync(studentId, "submit attempts");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "submit attempts");
         var attempt = await FindOwnedAttemptAsync(student.Id, attemptId);
         attempt.EnsureInProgress();
 
@@ -103,24 +104,24 @@ public sealed class StudentTestService : IStudentTestService
 
         if (now > deadline)
         {
-            await AutoSubmitAttemptAsync(attempt, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
             return BuildSummary(attempt, test);
         }
 
-        var finalScore = CalculateScore(test, attempt);
+        var finalScore = test.CalculateScore(attempt);
         attempt.SubmitManually(finalScore, now);
         await _attempts.UpdateAsync(attempt);
 
         await _audit.RecordUserActionAsync(
             student.Id,
-            new AuditEvent("ATTEMPT_SUBMITTED", nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}, Score: {finalScore}"));
+            new AuditEvent(AuditActions.AttemptSubmitted, nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}, Score: {finalScore}"));
 
         return BuildSummary(attempt, test);
     }
 
     public async Task<IReadOnlyList<AttemptSummary>> GetStudentAttemptsAsync(Guid studentId)
     {
-        var student = await FindAuthorizedStudentAsync(studentId, "view attempt history");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "view attempt history");
         var (attempts, _) = await LoadAndSyncAttemptsAsync(student.Id);
 
         return attempts
@@ -131,7 +132,7 @@ public sealed class StudentTestService : IStudentTestService
 
     public async Task<int> AutoSubmitExpiredAttemptsAsync(Guid studentId)
     {
-        var student = await FindAuthorizedStudentAsync(studentId, "sync expired attempts");
+        var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "sync expired attempts");
         var (_, finalizedCount) = await LoadAndSyncAttemptsAsync(student.Id);
         return finalizedCount;
     }
@@ -146,7 +147,7 @@ public sealed class StudentTestService : IStudentTestService
 
         await _audit.RecordUserActionAsync(
             studentId,
-            new AuditEvent("ATTEMPT_STARTED", nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}"));
+            new AuditEvent(AuditActions.AttemptStarted, nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}"));
 
         var deadline = test.Schedule.CalculateEffectiveDeadline(now);
         return BuildSession(attempt, test, deadline);
@@ -159,7 +160,7 @@ public sealed class StudentTestService : IStudentTestService
 
         var deadline = test.Schedule.CalculateEffectiveDeadline(existing.StartedAtUtc);
         if (_clock.UtcNow > deadline)
-            await AutoSubmitAttemptAsync(existing, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(existing, test, deadline);
 
         return BuildSession(existing, test, deadline);
     }
@@ -177,42 +178,11 @@ public sealed class StudentTestService : IStudentTestService
             if (now <= deadline)
                 continue;
 
-            await AutoSubmitAttemptAsync(attempt, attempt.Test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, attempt.Test, deadline);
             finalizedCount++;
         }
 
         return (attempts, finalizedCount);
-    }
-
-    private async Task AutoSubmitAttemptAsync(TestAttempt attempt, Test test, DateTime effectiveDeadlineUtc)
-    {
-        var finalScore = CalculateScore(test, attempt);
-        var submittedAtUtc = effectiveDeadlineUtc >= attempt.StartedAtUtc
-            ? effectiveDeadlineUtc
-            : _clock.UtcNow;
-
-        attempt.AutoSubmit(finalScore, submittedAtUtc);
-        await _attempts.UpdateAsync(attempt);
-
-        await _audit.RecordUserActionAsync(
-            attempt.StudentId,
-            new AuditEvent("ATTEMPT_AUTO_SUBMITTED", nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}, Score: {finalScore}"));
-    }
-
-    private async Task<User> FindAuthorizedStudentAsync(Guid studentId, string action)
-    {
-        EnsureNotEmpty(studentId, "Student ID", nameof(studentId));
-
-        var user = await _users.FindByIdAsync(studentId)
-            ?? throw new UserNotFoundException(studentId);
-
-        if (!user.IsActive)
-            throw new AccountDeactivatedException();
-
-        if (user.Role != UserRole.Student)
-            throw new UnauthorizedRoleException(user.Role, action);
-
-        return user;
     }
 
     private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
@@ -223,7 +193,7 @@ public sealed class StudentTestService : IStudentTestService
 
     private async Task<TestAttempt> FindOwnedAttemptAsync(Guid studentId, Guid attemptId)
     {
-        EnsureNotEmpty(attemptId, "Attempt ID", nameof(attemptId));
+        ServiceGuards.EnsureNotEmpty(attemptId, "Attempt ID", nameof(attemptId));
 
         var attempt = await _attempts.FindByIdWithAnswersAsync(attemptId)
             ?? throw new AttemptNotFoundException(attemptId);
@@ -243,28 +213,8 @@ public sealed class StudentTestService : IStudentTestService
         if (!selectedOptionId.HasValue)
             return;
 
-        var exists = question.Options.Any(o => o.Id == selectedOptionId.Value);
-        if (!exists)
+        if (!question.Options.Any(o => o.Id == selectedOptionId.Value))
             throw new InvalidOptionException(selectedOptionId.Value, question.Id);
-    }
-
-    private static decimal CalculateScore(Test test, TestAttempt attempt)
-    {
-        var selectedByQuestion = attempt.Answers
-            .Where(a => a.SelectedOptionId.HasValue)
-            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId!.Value);
-
-        decimal score = 0m;
-        foreach (var question in test.Questions)
-        {
-            if (!selectedByQuestion.TryGetValue(question.Id, out var selectedOptionId))
-                continue;
-
-            if (question.Options.Any(o => o.Id == selectedOptionId && o.IsCorrect))
-                score += question.Points;
-        }
-
-        return score;
     }
 
     private static StudentTestListingItem MapListingItem(Test test, DateTime nowUtc, TestAttempt? attempt)
@@ -331,11 +281,5 @@ public sealed class StudentTestService : IStudentTestService
             attempt.SubmittedAtUtc,
             answeredCount,
             test.Questions.Count);
-    }
-
-    private static void EnsureNotEmpty(Guid id, string label, string paramName)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException($"{label} cannot be empty.", paramName);
     }
 }

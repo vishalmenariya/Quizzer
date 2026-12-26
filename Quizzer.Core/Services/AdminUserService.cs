@@ -28,21 +28,21 @@ public sealed class AdminUserService : IAdminUserService
 
     public async Task<IReadOnlyList<AdminUserView>> GetAllUsersAsync(Guid adminId)
     {
-        await FindAuthorizedAdminAsync(adminId, "list users");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "list users");
         var users = await _users.GetAllAsync();
         return users.Select(MapToView).ToList();
     }
 
     public async Task<IReadOnlyList<AdminUserView>> GetActiveUsersAsync(Guid adminId)
     {
-        await FindAuthorizedAdminAsync(adminId, "list active users");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "list active users");
         var users = await _users.GetActiveAsync();
         return users.Select(MapToView).ToList();
     }
 
     public async Task<IReadOnlyList<AdminUserView>> GetUsersByRoleAsync(Guid adminId, UserRole role)
     {
-        await FindAuthorizedAdminAsync(adminId, "filter users by role");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "filter users by role");
         if (!Enum.IsDefined(role))
             throw new ArgumentOutOfRangeException(nameof(role), "Invalid user role.");
 
@@ -52,10 +52,10 @@ public sealed class AdminUserService : IAdminUserService
 
     public async Task<AdminUserView> GetUserByEmailAsync(Guid adminId, string email)
     {
-        await FindAuthorizedAdminAsync(adminId, "look up users");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "look up users");
         var normalizedEmail = User.NormalizeEmail(email);
         var user = await _users.FindByEmailAsync(normalizedEmail)
-            ?? throw new UserNotFoundException(Guid.Empty);
+            ?? throw new UserNotFoundException(normalizedEmail);
 
         return MapToView(user);
     }
@@ -64,12 +64,10 @@ public sealed class AdminUserService : IAdminUserService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var admin = await FindAuthorizedAdminAsync(adminId, "create users");
+        var admin = await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "create users");
         if (await _users.ExistsByEmailAsync(request.Email))
-            // Confirm constructor matches Quizzer.Core/Exceptions/Users/DuplicateEmailException.cs.
             throw new DuplicateEmailException(request.Email);
 
-        // Confirm method name matches Quizzer.Core/Interfaces/IPasswordHasher.cs.
         var passwordHash = _passwordHasher.Hash(request.Password);
         var registration = new UserRegistration(request.Name, request.Email, passwordHash, request.Role);
         var user = new User(registration, _clock.UtcNow);
@@ -88,7 +86,7 @@ public sealed class AdminUserService : IAdminUserService
 
     public async Task<AdminUserView> ChangeUserRoleAsync(Guid adminId, Guid targetUserId, UserRole newRole)
     {
-        var admin = await FindAuthorizedAdminAsync(adminId, "change user roles");
+        var admin = await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "change user roles");
         if (!Enum.IsDefined(newRole))
             throw new ArgumentOutOfRangeException(nameof(newRole), "Invalid user role.");
 
@@ -119,7 +117,7 @@ public sealed class AdminUserService : IAdminUserService
 
     public async Task ActivateUserAsync(Guid adminId, Guid targetUserId)
     {
-        var admin = await FindAuthorizedAdminAsync(adminId, "activate users");
+        var admin = await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "activate users");
         var target = await FindRequiredUserAsync(targetUserId);
 
         if (target.IsActive)
@@ -139,7 +137,7 @@ public sealed class AdminUserService : IAdminUserService
 
     public async Task DeactivateUserAsync(Guid adminId, Guid targetUserId)
     {
-        var admin = await FindAuthorizedAdminAsync(adminId, "deactivate users");
+        var admin = await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "deactivate users");
         var target = await FindRequiredUserAsync(targetUserId);
 
         if (target.Id == admin.Id)
@@ -170,25 +168,9 @@ public sealed class AdminUserService : IAdminUserService
             throw new LastAdminProtectionException(action);
     }
 
-    private async Task<User> FindAuthorizedAdminAsync(Guid adminId, string action)
-    {
-        EnsureNotEmpty(adminId, "Admin ID", nameof(adminId));
-
-        var admin = await _users.FindByIdAsync(adminId)
-            ?? throw new UserNotFoundException(adminId);
-
-        if (!admin.IsActive)
-            throw new AccountDeactivatedException();
-
-        if (admin.Role != UserRole.Admin)
-            throw new UnauthorizedRoleException(admin.Role, action);
-
-        return admin;
-    }
-
     private async Task<User> FindRequiredUserAsync(Guid userId)
     {
-        EnsureNotEmpty(userId, "Target user ID", nameof(userId));
+        ServiceGuards.EnsureNotEmpty(userId, "Target user ID", nameof(userId));
 
         return await _users.FindByIdAsync(userId)
             ?? throw new UserNotFoundException(userId);
@@ -203,11 +185,5 @@ public sealed class AdminUserService : IAdminUserService
             user.Role,
             user.IsActive,
             user.CreatedAtUtc);
-    }
-
-    private static void EnsureNotEmpty(Guid id, string label, string paramName)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException($"{label} cannot be empty.", paramName);
     }
 }

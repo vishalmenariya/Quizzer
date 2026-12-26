@@ -161,4 +161,14 @@ public sealed class AdminOversightServiceTests
         await _users.AddAsync(user);
         return user;
     }
+
+    [Fact]
+    public async Task GetAllTestsAsync_DeactivatedAdmin_ThrowsAccountDeactivatedException()
+    {
+        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        admin.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GetAllTestsAsync(admin.Id));
+    }
 }

@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Exceptions;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -23,6 +24,9 @@ public sealed class Question
 
     private Question(Guid testId, QuestionDetails details, bool isAiGenerated)
     {
+        if (testId == Guid.Empty)
+            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+
         ArgumentNullException.ThrowIfNull(details);
 
         Id = Guid.NewGuid();
@@ -55,6 +59,16 @@ public sealed class Question
     public void AddOption(Option option)
     {
         ArgumentNullException.ThrowIfNull(option);
+
+        if (option.QuestionId != Id)
+            throw new ArgumentException("Option does not belong to this question.", nameof(option));
+
+        if (_options.Any(o => string.Equals(o.OptionText, option.OptionText, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidQuestionException("Question options must be unique.");
+
+        if (option.IsCorrect && _options.Any(o => o.IsCorrect))
+            throw new InvalidQuestionException("A question can have only one correct option.");
+
         _options.Add(option);
     }
 }

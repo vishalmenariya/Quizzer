@@ -3,7 +3,6 @@ using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -11,8 +10,6 @@ namespace Quizzer.ConsoleUI.Menus;
 
 public sealed class TeacherAiQuestionsMenu
 {
-    private const string DateTimeFormat = "yyyy-MM-dd HH:mm";
-
     private readonly IAiQuestionService _aiService;
     private readonly ITeacherTestService _testService;
     private readonly IClock _clock;
@@ -27,23 +24,9 @@ public sealed class TeacherAiQuestionsMenu
         _clock = clock;
     }
 
-    public async Task ShowAsync(User teacher)
+    public Task ShowAsync(User teacher)
     {
-        try
-        {
-            await GenerateAndReviewFlowAsync(teacher);
-        }
-        catch (InputCancelledException)
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
-            return;
-        }
-        catch (Exception ex) when (ex is DomainException or ArgumentException)
-        {
-            ConsolePrompt.PrintError(ex.Message);
-        }
-
-        ConsolePrompt.Pause();
+        return MenuRunner.RunSafeAsync(() => GenerateAndReviewFlowAsync(teacher));
     }
 
     private async Task GenerateAndReviewFlowAsync(User teacher)
@@ -60,11 +43,11 @@ public sealed class TeacherAiQuestionsMenu
             return;
 
         var difficulty = ReadDifficulty();
-        var count = ReadIndexInRange(
+        var count = ConsolePrompt.ReadIndexInRange(
             $"Number of questions (1-{GenerateQuestionsRequest.MaxQuestionCount})",
             1,
             GenerateQuestionsRequest.MaxQuestionCount);
-        var points = ReadPositiveDecimal("Points per question (e.g. 1 or 2.5)");
+        var points = ConsolePrompt.ReadPositiveDecimal("Points per question (e.g. 1 or 2.5)");
         var focusArea = ReadOptionalFocusArea();
 
         var request = new GenerateQuestionsRequest
@@ -118,11 +101,11 @@ public sealed class TeacherAiQuestionsMenu
         for (var i = 0; i < editable.Count; i++)
         {
             var t = editable[i];
-            var startLocal = t.Schedule.StartTimeUtc.ToLocalTime().ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+            var startLocal = t.Schedule.StartTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
             Console.WriteLine($"{i + 1}. {t.Title} | Starts: {startLocal} | {t.Questions.Count} Qs");
         }
 
-        var index = ReadIndexInRange("Test number (0 to cancel)", 0, editable.Count);
+        var index = ConsolePrompt.ReadIndexInRange("Test number (0 to cancel)", 0, editable.Count);
         return index == 0 ? null : editable[index - 1];
     }
 
@@ -139,7 +122,7 @@ public sealed class TeacherAiQuestionsMenu
         for (var i = 0; i < topics.Count; i++)
             Console.WriteLine($"{i + 1}. {topics[i].Name}");
 
-        var index = ReadIndexInRange("Topic number (0 to cancel)", 0, topics.Count);
+        var index = ConsolePrompt.ReadIndexInRange("Topic number (0 to cancel)", 0, topics.Count);
         return index == 0 ? null : topics[index - 1];
     }
 
@@ -150,7 +133,7 @@ public sealed class TeacherAiQuestionsMenu
         Console.WriteLine("2. Medium");
         Console.WriteLine("3. Hard");
 
-        var choice = ReadIndexInRange("Difficulty number", 1, 3);
+        var choice = ConsolePrompt.ReadIndexInRange("Difficulty number", 1, 3);
         return (QuestionDifficulty)choice;
     }
 
@@ -158,16 +141,11 @@ public sealed class TeacherAiQuestionsMenu
     {
         while (true)
         {
-            var raw = ConsolePrompt.ReadLine(
+            var raw = ConsolePrompt.ReadOptionalTrimmed(
                 $"Focus area / subtopics (optional, Enter to skip, max {GenerateQuestionsRequest.MaxFocusAreaLength} chars)");
-            ConsolePrompt.ThrowIfCancelled(raw);
 
-            if (string.IsNullOrWhiteSpace(raw))
-                return null;
-
-            var trimmed = raw.Trim();
-            if (trimmed.Length <= GenerateQuestionsRequest.MaxFocusAreaLength)
-                return trimmed;
+            if (raw is null || raw.Length <= GenerateQuestionsRequest.MaxFocusAreaLength)
+                return raw;
 
             ConsolePrompt.PrintError(
                 $"Focus area cannot exceed {GenerateQuestionsRequest.MaxFocusAreaLength} characters.");
@@ -183,7 +161,7 @@ public sealed class TeacherAiQuestionsMenu
         Console.WriteLine("2. Select Specific Draft Numbers to Save");
         Console.WriteLine("3. Discard All");
 
-        var decision = ReadIndexInRange("Choice", 1, 3);
+        var decision = ConsolePrompt.ReadIndexInRange("Choice", 1, 3);
         return decision switch
         {
             1 => drafts,
@@ -238,33 +216,6 @@ public sealed class TeacherAiQuestionsMenu
                 var marker = opt.IsCorrect ? "[*]" : "[ ]";
                 Console.WriteLine($"   {marker} {opt.Text}");
             }
-        }
-    }
-
-    private static int ReadIndexInRange(string label, int min, int max)
-    {
-        while (true)
-        {
-            var raw = ConsolePrompt.ReadRequired(label);
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
-                return value;
-            }
-
-            ConsolePrompt.PrintError($"Enter a whole number between {min} and {max}.");
-        }
-    }
-
-    private static decimal ReadPositiveDecimal(string label)
-    {
-        while (true)
-        {
-            var raw = ConsolePrompt.ReadRequired(label);
-            if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
-                return value;
-
-            ConsolePrompt.PrintError("Enter a number greater than 0.");
         }
     }
 }

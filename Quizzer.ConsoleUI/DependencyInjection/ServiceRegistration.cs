@@ -75,19 +75,22 @@ public static class ServiceRegistration
 
     private static GeminiOptions BuildGeminiOptions(IConfiguration configuration)
     {
+        var section = configuration.GetSection(GeminiOptions.SectionName);
         var envApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
         var apiKey = !string.IsNullOrWhiteSpace(envApiKey)
             ? envApiKey.Trim()
-            : (configuration["Gemini:ApiKey"] ?? string.Empty).Trim();
+            : (section["ApiKey"] ?? string.Empty).Trim();
 
-        var timeoutRaw = configuration["Gemini:TimeoutSeconds"];
-        var timeoutSeconds = int.TryParse(timeoutRaw, out var parsed) && parsed > 0 ? parsed : 30;
+        var timeoutRaw = section["TimeoutSeconds"];
+        var timeoutSeconds = int.TryParse(timeoutRaw, out var parsed) && parsed > 0
+            ? parsed
+            : GeminiOptions.DefaultTimeoutSeconds;
 
         return new GeminiOptions
         {
             ApiKey = apiKey,
-            Model = configuration["Gemini:Model"]?.Trim() ?? "gemini-3.1-flash-lite",
-            BaseUrl = configuration["Gemini:BaseUrl"]?.Trim() ?? "https://generativelanguage.googleapis.com",
+            Model = section["Model"]?.Trim() ?? GeminiOptions.DefaultModel,
+            BaseUrl = section["BaseUrl"]?.Trim() ?? GeminiOptions.DefaultBaseUrl,
             TimeoutSeconds = timeoutSeconds
         };
     }

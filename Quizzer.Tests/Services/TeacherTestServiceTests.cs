@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Services;
@@ -31,7 +32,7 @@ public sealed class TeacherTestServiceTests
         var topic = await _service.CreateTopicAsync(teacher.Id, "ASP.NET Core");
 
         Assert.Equal("ASP.NET CORE", topic.NormalizedName);
-        Assert.Equal("TOPIC_CREATED", _audit.Recorded.Single().Event.Action);
+        Assert.Equal(AuditActions.TopicCreated, _audit.Recorded.Single().Event.Action);
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public sealed class TeacherTestServiceTests
 
         Assert.Equal("SQL Fundamentals", test.Title);
         Assert.Equal(teacher.Id, test.CreatedByTeacherId);
-        Assert.Equal("TEST_CREATED", _audit.Recorded.Single().Event.Action);
+        Assert.Equal(AuditActions.TestCreated, _audit.Recorded.Single().Event.Action);
     }
 
     [Fact]
@@ -298,5 +299,26 @@ public sealed class TeacherTestServiceTests
     {
         var window = new TimeWindow(startUtc, endUtc);
         return new TestSchedule(window, durationMinutes, referenceUtc ?? _clock.UtcNow);
+    }
+
+    [Fact]
+    public async Task UpdateTestMetadataAsync_ArchivedTest_ThrowsTestNotAvailableException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var test = await CreateFutureTestAsync(teacher.Id);
+        await _service.ArchiveTestAsync(teacher.Id, test.Id);
+
+        await Assert.ThrowsAsync<TestNotAvailableException>(() =>
+            _service.UpdateTestMetadataAsync(teacher.Id, new UpdateTestMetadataRequest(test.Id, new TestMetadata("Renamed"))));
+    }
+
+    [Fact]
+    public async Task CreateTopicAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
+    {
+        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        teacher.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.CreateTopicAsync(teacher.Id, "SQL"));
     }
 }

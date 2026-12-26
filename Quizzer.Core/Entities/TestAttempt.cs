@@ -95,6 +95,9 @@ public sealed class TestAttempt
     {
         EnsureInProgress();
 
+        if (finalScore < 0m)
+            throw new ArgumentOutOfRangeException(nameof(finalScore), "Final score cannot be negative.");
+
         if (submittedAtUtc < StartedAtUtc)
             throw new ArgumentException("Submission time cannot be earlier than start time.", nameof(submittedAtUtc));
 

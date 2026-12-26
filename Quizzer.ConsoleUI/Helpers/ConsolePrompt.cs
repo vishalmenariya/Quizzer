@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using Quizzer.Core.Common;
 
 namespace Quizzer.ConsoleUI.Helpers;
@@ -6,6 +7,8 @@ namespace Quizzer.ConsoleUI.Helpers;
 public static class ConsolePrompt
 {
     public const string CancelCommand = "/cancel";
+    public const string DateTimeFormat = "yyyy-MM-dd HH:mm";
+    public const string DateTimeWithSecondsFormat = "yyyy-MM-dd HH:mm:ss";
 
     public static void PrintHeader(string title)
     {
@@ -50,6 +53,113 @@ public static class ConsolePrompt
         }
     }
 
+    public static string? ReadOptionalTrimmed(string label)
+    {
+        var raw = ReadLine(label);
+        ThrowIfCancelled(raw);
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
+
+    public static bool ReadConfirmation(string prompt)
+    {
+        var raw = ReadLine($"{prompt} (y/n)");
+        ThrowIfCancelled(raw);
+        return raw.Equals("y", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static int ReadIndexInRange(string label, int min, int max)
+    {
+        while (true)
+        {
+            var raw = ReadRequired(label);
+            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                && value >= min && value <= max)
+            {
+                return value;
+            }
+
+            PrintError($"Enter a whole number between {min} and {max}.");
+        }
+    }
+
+    public static int ReadOptionalIndexInRange(string label, int min, int max, int defaultValue)
+    {
+        while (true)
+        {
+            var raw = ReadLine(label);
+            ThrowIfCancelled(raw);
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return defaultValue;
+
+            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                && value >= min && value <= max)
+            {
+                return value;
+            }
+
+            PrintError($"Enter a whole number between {min} and {max}, press Enter for default, or type {CancelCommand}.");
+        }
+    }
+
+    public static decimal ReadPositiveDecimal(string label)
+    {
+        while (true)
+        {
+            var raw = ReadRequired(label);
+            if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
+                return value;
+
+            PrintError("Enter a number greater than 0.");
+        }
+    }
+
+    public static decimal ReadOptionalPositiveDecimal(string label, decimal defaultValue)
+    {
+        while (true)
+        {
+            var raw = ReadLine(label);
+            ThrowIfCancelled(raw);
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return defaultValue;
+
+            if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
+                return value;
+
+            PrintError($"Enter a number greater than 0, press Enter to keep current, or type {CancelCommand}.");
+        }
+    }
+
+    public static DateTime ReadLocalDateTimeAsUtc(string label)
+    {
+        while (true)
+        {
+            var raw = ReadRequired(label);
+            if (TryParseLocalDateTime(raw, out var utc))
+                return utc;
+
+            PrintError($"Invalid date/time format. Use {DateTimeFormat}.");
+        }
+    }
+
+    public static DateTime? ReadOptionalLocalDateTimeAsUtc(string label)
+    {
+        while (true)
+        {
+            var raw = ReadLine(label);
+            ThrowIfCancelled(raw);
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+
+            if (TryParseLocalDateTime(raw, out var utc))
+                return utc;
+
+            PrintError($"Invalid date/time format. Use {DateTimeFormat}, press Enter to skip, or type {CancelCommand}.");
+        }
+    }
+
     public static string ReadPassword(string label)
     {
         while (true)
@@ -70,6 +180,27 @@ public static class ConsolePrompt
         return ReadUntilValid(label, ReadRequired, validator);
     }
 
+    public static string ReadOptionalValidated(string label, Func<string, string> validator, string defaultValue)
+    {
+        while (true)
+        {
+            var raw = ReadLine(label);
+            ThrowIfCancelled(raw);
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return defaultValue;
+
+            try
+            {
+                return validator(raw);
+            }
+            catch (ArgumentException ex)
+            {
+                PrintError(StripParameterSuffix(ex.Message));
+            }
+        }
+    }
+
     public static string ReadValidatedPassword(string label, Func<string, string> validator)
     {
         return ReadUntilValid(label, ReadPassword, validator);
@@ -81,6 +212,12 @@ public static class ConsolePrompt
         return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
     }
 
+    public static string StripParameterSuffix(string message)
+    {
+        var suffixIndex = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return suffixIndex >= 0 ? message[..suffixIndex] : message;
+    }
+
     public static void Pause()
     {
         Console.WriteLine();
@@ -88,8 +225,28 @@ public static class ConsolePrompt
         Console.ReadLine();
     }
 
+    private static bool TryParseLocalDateTime(string raw, out DateTime utc)
+    {
+        if (DateTime.TryParseExact(
+                raw,
+                DateTimeFormat,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeLocal,
+                out var localDateTime))
+        {
+            utc = localDateTime.ToUniversalTime();
+            return true;
+        }
+
+        utc = default;
+        return false;
+    }
+
     private static string CaptureMaskedInput()
     {
+        if (Console.IsInputRedirected)
+            return Console.ReadLine() ?? string.Empty;
+
         var chars = new StringBuilder();
         while (true)
         {
@@ -140,11 +297,5 @@ public static class ConsolePrompt
                 PrintError(StripParameterSuffix(ex.Message));
             }
         }
-    }
-
-    private static string StripParameterSuffix(string message)
-    {
-        var suffixIndex = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
-        return suffixIndex >= 0 ? message[..suffixIndex] : message;
     }
 }

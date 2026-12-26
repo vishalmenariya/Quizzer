@@ -2,6 +2,13 @@
 
 public static class AuditActions
 {
+    // Seeding & Auth
+    public const string AdminSeeded = "ADMIN_SEEDED";
+    public const string UserRegistered = "USER_REGISTERED";
+    public const string UserLoggedIn = "USER_LOGGED_IN";
+    public const string PasswordChanged = "PASSWORD_CHANGED";
+    public const string ProfileUpdated = "PROFILE_UPDATED";
+
     // Milestone 3 — Topics, Tests, Questions
     public const string TopicCreated = "TOPIC_CREATED";
     public const string TestCreated = "TEST_CREATED";
@@ -28,6 +35,11 @@ public static class AuditActions
 
     public static readonly IReadOnlyList<string> Known = new[]
     {
+        AdminSeeded,
+        UserRegistered,
+        UserLoggedIn,
+        PasswordChanged,
+        ProfileUpdated,
         TopicCreated,
         TestCreated,
         TestUpdated,

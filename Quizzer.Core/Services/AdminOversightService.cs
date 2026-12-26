@@ -1,7 +1,5 @@
 ﻿using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
-using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -28,7 +26,7 @@ public sealed class AdminOversightService : IAdminOversightService
 
     public async Task<IReadOnlyList<AdminTestListingItem>> GetAllTestsAsync(Guid adminId)
     {
-        await FindAuthorizedAdminAsync(adminId, "view all tests");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "view all tests");
         var tests = await _tests.GetAllAsync();
         var now = _clock.UtcNow;
 
@@ -47,7 +45,7 @@ public sealed class AdminOversightService : IAdminOversightService
 
     public async Task<IReadOnlyList<AuditLogEntryView>> GetRecentAuditLogsAsync(Guid adminId, int count)
     {
-        await FindAuthorizedAdminAsync(adminId, "view audit logs");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "view audit logs");
         if (count is < 1 or > AuditLogFilter.MaxLimit)
             throw new ArgumentOutOfRangeException(nameof(count), $"Count must be between 1 and {AuditLogFilter.MaxLimit}.");
 
@@ -59,28 +57,11 @@ public sealed class AdminOversightService : IAdminOversightService
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        await FindAuthorizedAdminAsync(adminId, "query audit logs");
+        await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "query audit logs");
         filter.EnsureValid();
 
         var logs = await _auditLogs.QueryAsync(filter);
         return logs.Select(MapToEntryView).ToList();
-    }
-
-    private async Task<User> FindAuthorizedAdminAsync(Guid adminId, string action)
-    {
-        if (adminId == Guid.Empty)
-            throw new ArgumentException("Admin ID cannot be empty.", nameof(adminId));
-
-        var admin = await _users.FindByIdAsync(adminId)
-            ?? throw new UserNotFoundException(adminId);
-
-        if (!admin.IsActive)
-            throw new AccountDeactivatedException();
-
-        if (admin.Role != UserRole.Admin)
-            throw new UnauthorizedRoleException(admin.Role, action);
-
-        return admin;
     }
 
     private static AuditLogEntryView MapToEntryView(AuditLog log)
