@@ -14,20 +14,20 @@ public static class ConsoleInput
 
     public static string? ReadOptionalTrimmed(string label)
     {
-        var raw = ReadLine(label);
-        ThrowIfCancelled(raw);
-        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        var userInput = ReadLine(label);
+        ThrowIfCancelled(userInput);
+        return string.IsNullOrWhiteSpace(userInput) ? null : userInput;
     }
 
     private static string ReadNonEmpty(Func<string> reader, string emptyErrorMessage)
     {
         while (true)
         {
-            var value = reader();
-            ThrowIfCancelled(value);
+            var enteredText = reader();
+            ThrowIfCancelled(enteredText);
 
-            if (!string.IsNullOrWhiteSpace(value))
-                return value;
+            if (!string.IsNullOrWhiteSpace(enteredText))
+                return enteredText;
 
             ConsoleOutput.PrintError(emptyErrorMessage);
         }
@@ -50,26 +50,26 @@ public static class ConsoleInput
         if (Console.IsInputRedirected)
             return Console.ReadLine() ?? string.Empty;
 
-        var chars = new StringBuilder();
+        var passwordBuffer = new StringBuilder();
         while (true)
         {
-            var key = Console.ReadKey(intercept: true);
-            if (key.Key == ConsoleKey.Enter)
+            var pressedKey = Console.ReadKey(intercept: true);
+            if (pressedKey.Key == ConsoleKey.Enter)
             {
                 Console.WriteLine();
-                return chars.ToString();
+                return passwordBuffer.ToString();
             }
 
-            if (key.Key == ConsoleKey.Backspace && chars.Length > 0)
+            if (pressedKey.Key == ConsoleKey.Backspace && passwordBuffer.Length > 0)
             {
-                chars.Length--;
+                passwordBuffer.Length--;
                 Console.Write("\b \b");
                 continue;
             }
 
-            if (!char.IsControl(key.KeyChar))
+            if (!char.IsControl(pressedKey.KeyChar))
             {
-                chars.Append(key.KeyChar);
+                passwordBuffer.Append(pressedKey.KeyChar);
                 Console.Write('*');
             }
         }

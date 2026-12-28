@@ -19,14 +19,15 @@ public sealed record AddManualQuestionRequest
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(options);
 
-        var copy = options.ToList();
-        if (copy.Any(o => o is null))
+        var copiedOptions = options.ToList();
+        if (copiedOptions.Any(option => option is null))
             throw new InvalidQuestionException("Options cannot contain null entries.");
 
-        OptionRules.EnsureValid(copy.Select(o => ((string?)o.Text, o.IsCorrect)).ToList());
+        OptionRules.EnsureValid(
+            copiedOptions.Select(option => ((string?)option.Text, option.IsCorrect)).ToList());
 
         TestId = testId;
         Details = details;
-        Options = copy.AsReadOnly();
+        Options = copiedOptions.AsReadOnly();
     }
 }

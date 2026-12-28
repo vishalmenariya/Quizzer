@@ -69,44 +69,44 @@ public sealed class AdminAuditMenu
         }
 
         ConsoleOutput.PrintFormHeader("ALL TESTS");
-        var selected = ConsolePrompt.SelectOrCancel(tests, "Test", PrintTestRow);
-        if (selected is null)
+        var selectedTest = ConsolePrompt.SelectOrCancel(tests, "Test", PrintTestRow);
+        if (selectedTest is null)
             return;
 
-        await HandleTestActionAsync(admin, selected);
+        await HandleTestActionAsync(admin, selectedTest);
     }
 
     private static void PrintTestRow(AdminTestListingItem test, int number)
     {
         var archivedTag = test.IsArchived ? " [ARCHIVED]" : string.Empty;
-        var startLocal = ConsoleFormat.FormatLocalDateTime(test.StartTimeUtc);
+        var startTimeLocal = ConsoleFormat.FormatLocalDateTime(test.StartTimeUtc);
         Console.WriteLine(
-            $"{number}. {test.Title}{archivedTag} | By: {test.TeacherName} | {test.Status} | {startLocal} | {test.QuestionCount} Qs");
+            $"{number}. {test.Title}{archivedTag} | By: {test.TeacherName} | {test.Status} | {startTimeLocal} | {test.QuestionCount} Qs");
     }
 
-    private async Task HandleTestActionAsync(User admin, AdminTestListingItem selected)
+    private async Task HandleTestActionAsync(User admin, AdminTestListingItem selectedTest)
     {
-        ConsoleOutput.PrintFormHeader($"TEST ACTIONS - {selected.Title}");
+        ConsoleOutput.PrintFormHeader($"TEST ACTIONS - {selectedTest.Title}");
         Console.WriteLine("1. View Test Report & Topic Accuracy");
         Console.WriteLine("2. View Test Leaderboard");
         Console.WriteLine("3. Archive Test");
         Console.WriteLine("0. Back");
 
-        var action = ConsoleInput.ReadLine("Select an option");
-        ConsoleInput.ThrowIfCancelled(action);
+        var selectedOption = ConsoleInput.ReadLine("Select an option");
+        ConsoleInput.ThrowIfCancelled(selectedOption);
 
-        switch (action)
+        switch (selectedOption)
         {
             case "1":
-                var report = await _resultService.GetTeacherTestReportAsync(actorId: admin.Id, testId: selected.TestId);
+                var report = await _resultService.GetTeacherTestReportAsync(actorId: admin.Id, testId: selectedTest.TestId);
                 ReportPrinter.PrintReport(report);
                 break;
             case "2":
-                var leaderboard = await _resultService.GetLeaderboardAsync(actorId: admin.Id, testId: selected.TestId);
+                var leaderboard = await _resultService.GetLeaderboardAsync(actorId: admin.Id, testId: selectedTest.TestId);
                 ReportPrinter.PrintLeaderboard(leaderboard);
                 break;
             case "3":
-                await ArchiveTestAsync(admin, selected);
+                await ArchiveTestAsync(admin, selectedTest);
                 break;
             case "0":
                 return;
@@ -128,14 +128,14 @@ public sealed class AdminAuditMenu
     private async Task ShowRecentLogsAsync(User admin)
     {
         ConsoleOutput.PrintCancelHint();
-        var count = ConsolePrompt.ReadOptionalIndexInRange(
+        var entryCount = ConsolePrompt.ReadOptionalIndexInRange(
             $"Number of recent entries [Enter for {DefaultRecentCount}, max {AuditLogFilter.MaxLimit}]",
             1,
             AuditLogFilter.MaxLimit,
             DefaultRecentCount);
 
-        var logs = await _oversightService.GetRecentAuditLogsAsync(admin.Id, count);
-        PrintAuditLogs(logs, $"RECENT AUDIT LOGS (Top {count})");
+        var recentLogs = await _oversightService.GetRecentAuditLogsAsync(admin.Id, entryCount);
+        PrintAuditLogs(recentLogs, $"RECENT AUDIT LOGS (Top {entryCount})");
     }
 
     private async Task FilterLogsAsync(User admin)
@@ -145,11 +145,11 @@ public sealed class AdminAuditMenu
 
         var actorId = await ReadOptionalActorIdAsync(admin);
         ConsoleOutput.PrintInfo($"Known actions: {string.Join(", ", AuditActions.Known)}");
-        var action = ConsoleInput.ReadOptionalTrimmed("Action");
+        var auditAction = ConsoleInput.ReadOptionalTrimmed("Action");
         var entityType = ConsoleInput.ReadOptionalTrimmed("Entity type (e.g. User, Test, Topic, Question, TestAttempt)");
         var fromUtc = ConsolePrompt.ReadOptionalLocalDateTimeAsUtc($"From local ({ConsoleFormat.DateTimeFormat})");
         var toUtc = ReadOptionalEndUtc(fromUtc);
-        var limit = ConsolePrompt.ReadOptionalIndexInRange(
+        var maxRows = ConsolePrompt.ReadOptionalIndexInRange(
             $"Max rows [Enter for {AuditLogFilter.DefaultLimit}, max {AuditLogFilter.MaxLimit}]",
             1,
             AuditLogFilter.MaxLimit,
@@ -158,33 +158,33 @@ public sealed class AdminAuditMenu
         var filter = new AuditLogFilter
         {
             ActorId = actorId,
-            Action = action,
+            Action = auditAction,
             EntityType = entityType,
             FromUtc = fromUtc,
             ToUtc = toUtc,
-            Limit = limit
+            Limit = maxRows
         };
 
-        var logs = await _oversightService.QueryAuditLogsAsync(admin.Id, filter);
-        PrintAuditLogs(logs, "FILTERED AUDIT LOGS");
+        var filteredLogs = await _oversightService.QueryAuditLogsAsync(admin.Id, filter);
+        PrintAuditLogs(filteredLogs, "FILTERED AUDIT LOGS");
     }
 
     private async Task<Guid?> ReadOptionalActorIdAsync(User admin)
     {
         while (true)
         {
-            var rawEmail = ConsoleInput.ReadOptionalTrimmed("Actor email");
-            if (rawEmail is null)
+            var actorEmail = ConsoleInput.ReadOptionalTrimmed("Actor email");
+            if (actorEmail is null)
                 return null;
 
             try
             {
-                var user = await _adminUserService.GetUserByEmailAsync(admin.Id, rawEmail);
-                return user.Id;
+                var matchedUser = await _adminUserService.GetUserByEmailAsync(admin.Id, actorEmail);
+                return matchedUser.Id;
             }
             catch (UserNotFoundException)
             {
-                ConsoleOutput.PrintError($"No user found with email '{rawEmail}'. Try again, leave blank, or type {ConsoleInput.CancelCommand}.");
+                ConsoleOutput.PrintError($"No user found with email '{actorEmail}'. Try again, leave blank, or type {ConsoleInput.CancelCommand}.");
             }
             catch (ArgumentException ex)
             {
@@ -216,8 +216,8 @@ public sealed class AdminAuditMenu
 
         foreach (var entry in logs)
         {
-            var localTime = ConsoleFormat.FormatLocalDateTimeWithSeconds(entry.TimestampUtc);
-            Console.WriteLine($"[{localTime}] {entry.Action} | {entry.EntityType} ({entry.EntityId}) | Actor: {entry.ActorLabel}");
+            var timestampLocal = ConsoleFormat.FormatLocalDateTimeWithSeconds(entry.TimestampUtc);
+            Console.WriteLine($"[{timestampLocal}] {entry.Action} | {entry.EntityType} ({entry.EntityId}) | Actor: {entry.ActorLabel}");
             if (!string.IsNullOrWhiteSpace(entry.Details))
                 Console.WriteLine($"   Details: {entry.Details}");
         }

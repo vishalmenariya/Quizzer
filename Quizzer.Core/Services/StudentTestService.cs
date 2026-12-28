@@ -37,11 +37,11 @@ public sealed class StudentTestService : IStudentTestService
         var (attempts, _) = await LoadAndSyncAttemptsAsync(student.Id);
 
         var tests = await _tests.GetAvailableForStudentsAsync();
-        var attemptsByTest = attempts.ToDictionary(a => a.TestId);
+        var attemptByTestId = attempts.ToDictionary(attempt => attempt.TestId);
         var now = _clock.UtcNow;
 
         return tests
-            .Select(test => MapListingItem(test, now, attemptsByTest.GetValueOrDefault(test.Id)))
+            .Select(test => MapListingItem(test, now, attemptByTestId.GetValueOrDefault(test.Id)))
             .Where(item => item.Status is TestStatus.Live or TestStatus.Scheduled)
             .OrderBy(item => item.Status == TestStatus.Live ? 0 : 1)
             .ThenBy(item => item.StartTimeUtc)
@@ -54,10 +54,10 @@ public sealed class StudentTestService : IStudentTestService
 
         var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "take tests");
         var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, testId);
-        var existing = await _attempts.FindByTestAndStudentAsync(testId, student.Id);
+        var existingAttempt = await _attempts.FindByTestAndStudentAsync(testId, student.Id);
 
-        if (existing is not null)
-            return await ResumeOrAutoSubmitAsync(existing, test);
+        if (existingAttempt is not null)
+            return await ResumeOrAutoSubmitAsync(existingAttempt, test);
 
         return await StartNewAttemptAsync(student.Id, test);
     }
@@ -71,25 +71,25 @@ public sealed class StudentTestService : IStudentTestService
         attempt.EnsureInProgress();
 
         var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, attempt.TestId);
-        var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
+        var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
         var now = _clock.UtcNow;
 
-        if (now > deadline)
+        if (now > effectiveDeadlineUtc)
         {
-            await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, test, effectiveDeadlineUtc);
             throw new AttemptExpiredException(attempt.Id);
         }
 
         var question = FindRequiredQuestion(test, request.QuestionId);
         EnsureOptionBelongsToQuestion(question, request.SelectedOptionId);
 
-        var isNew = attempt.Answers.All(a => a.QuestionId != request.QuestionId);
-        var saved = attempt.SaveOrUpdateAnswer(request.QuestionId, request.SelectedOptionId, now);
+        var isNewAnswer = attempt.Answers.All(answer => answer.QuestionId != request.QuestionId);
+        var savedAnswer = attempt.SaveOrUpdateAnswer(request.QuestionId, request.SelectedOptionId, now);
 
-        if (isNew)
-            await _attempts.AddAnswerAsync(saved);
+        if (isNewAnswer)
+            await _attempts.AddAnswerAsync(savedAnswer);
         else
-            await _attempts.UpdateAnswerAsync(saved);
+            await _attempts.UpdateAnswerAsync(savedAnswer);
     }
 
     public async Task<AttemptSummary> SubmitAttemptAsync(Guid studentId, Guid attemptId)
@@ -99,12 +99,12 @@ public sealed class StudentTestService : IStudentTestService
         attempt.EnsureInProgress();
 
         var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, attempt.TestId);
-        var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
+        var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
         var now = _clock.UtcNow;
 
-        if (now > deadline)
+        if (now > effectiveDeadlineUtc)
         {
-            await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, test, effectiveDeadlineUtc);
             return ResultAnalytics.BuildAttemptSummary(attempt, test);
         }
 
@@ -125,8 +125,8 @@ public sealed class StudentTestService : IStudentTestService
         var (attempts, _) = await LoadAndSyncAttemptsAsync(student.Id);
 
         return attempts
-            .OrderByDescending(a => a.StartedAtUtc)
-            .Select(a => ResultAnalytics.BuildAttemptSummary(a, a.Test))
+            .OrderByDescending(attempt => attempt.StartedAtUtc)
+            .Select(attempt => ResultAnalytics.BuildAttemptSummary(attempt, attempt.Test))
             .ToList();
     }
 
@@ -149,20 +149,20 @@ public sealed class StudentTestService : IStudentTestService
             studentId,
             new AuditEvent(AuditActions.AttemptStarted, nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}"));
 
-        var deadline = test.Schedule.CalculateEffectiveDeadline(now);
-        return BuildSession(attempt, test, deadline);
+        var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(now);
+        return BuildSession(attempt, test, effectiveDeadlineUtc);
     }
 
-    private async Task<StudentAttemptSession> ResumeOrAutoSubmitAsync(TestAttempt existing, Test test)
+    private async Task<StudentAttemptSession> ResumeOrAutoSubmitAsync(TestAttempt existingAttempt, Test test)
     {
-        if (existing.Status != AttemptStatus.InProgress)
-            throw new DuplicateAttemptException(test.Id, existing.StudentId);
+        if (existingAttempt.Status != AttemptStatus.InProgress)
+            throw new DuplicateAttemptException(test.Id, existingAttempt.StudentId);
 
-        var deadline = test.Schedule.CalculateEffectiveDeadline(existing.StartedAtUtc);
-        if (_clock.UtcNow > deadline)
-            await _autoSubmitter.AutoSubmitAsync(existing, test, deadline);
+        var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(existingAttempt.StartedAtUtc);
+        if (_clock.UtcNow > effectiveDeadlineUtc)
+            await _autoSubmitter.AutoSubmitAsync(existingAttempt, test, effectiveDeadlineUtc);
 
-        return BuildSession(existing, test, deadline);
+        return BuildSession(existingAttempt, test, effectiveDeadlineUtc);
     }
 
     private async Task<(IReadOnlyList<TestAttempt> Attempts, int FinalizedCount)> LoadAndSyncAttemptsAsync(
@@ -186,7 +186,7 @@ public sealed class StudentTestService : IStudentTestService
 
     private static Question FindRequiredQuestion(Test test, Guid questionId)
     {
-        return test.Questions.FirstOrDefault(q => q.Id == questionId)
+        return test.Questions.FirstOrDefault(question => question.Id == questionId)
             ?? throw new QuestionNotFoundException(questionId);
     }
 
@@ -195,7 +195,7 @@ public sealed class StudentTestService : IStudentTestService
         if (!selectedOptionId.HasValue)
             return;
 
-        if (!question.Options.Any(o => o.Id == selectedOptionId.Value))
+        if (!question.Options.Any(option => option.Id == selectedOptionId.Value))
             throw new InvalidOptionException(selectedOptionId.Value, question.Id);
     }
 
@@ -220,23 +220,26 @@ public sealed class StudentTestService : IStudentTestService
             attempt?.Id);
     }
 
-    private static StudentAttemptSession BuildSession(TestAttempt attempt, Test test, DateTime effectiveDeadlineUtc)
+    private static StudentAttemptSession BuildSession(
+        TestAttempt attempt,
+        Test test,
+        DateTime effectiveDeadlineUtc)
     {
-        var selectedByQuestion = attempt.Answers
-            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId);
+        var selectedOptionByQuestionId = attempt.Answers
+            .ToDictionary(answer => answer.QuestionId, answer => answer.SelectedOptionId);
 
         var questions = test.Questions
-            .OrderBy(q => q.Id)
-            .Select(q => new StudentQuestionView(
-                q.Id,
-                q.Topic?.Name ?? "General",
-                q.QuestionText,
-                q.Points,
-                q.Options
-                    .OrderBy(o => o.Id)
-                    .Select(o => new StudentOptionView(o.Id, o.OptionText))
+            .OrderBy(question => question.Id)
+            .Select(question => new StudentQuestionView(
+                question.Id,
+                question.Topic?.Name ?? "General",
+                question.QuestionText,
+                question.Points,
+                question.Options
+                    .OrderBy(option => option.Id)
+                    .Select(option => new StudentOptionView(option.Id, option.OptionText))
                     .ToList(),
-                selectedByQuestion.GetValueOrDefault(q.Id)))
+                selectedOptionByQuestionId.GetValueOrDefault(question.Id)))
             .ToList();
 
         return new StudentAttemptSession(

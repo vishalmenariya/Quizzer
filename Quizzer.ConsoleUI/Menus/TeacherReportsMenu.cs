@@ -50,26 +50,26 @@ public sealed class TeacherReportsMenu
 
     private async Task ShowReportFlowAsync(User teacher)
     {
-        var selected = await SelectTeacherTestAsync(teacher);
-        if (selected is null)
+        var selectedTest = await SelectTeacherTestAsync(teacher);
+        if (selectedTest is null)
             return;
 
         var report = await _resultService.GetTeacherTestReportAsync(
             actorId: teacher.Id,
-            testId: selected.Id);
+            testId: selectedTest.Id);
 
         ReportPrinter.PrintReport(report);
     }
 
     private async Task ShowLeaderboardFlowAsync(User teacher)
     {
-        var selected = await SelectTeacherTestAsync(teacher);
-        if (selected is null)
+        var selectedTest = await SelectTeacherTestAsync(teacher);
+        if (selectedTest is null)
             return;
 
         var leaderboard = await _resultService.GetLeaderboardAsync(
             actorId: teacher.Id,
-            testId: selected.Id);
+            testId: selectedTest.Id);
 
         ReportPrinter.PrintLeaderboard(leaderboard);
     }
@@ -88,7 +88,7 @@ public sealed class TeacherReportsMenu
         return ConsolePrompt.SelectOrCancel(
             tests,
             "Test",
-            (t, n) => Console.WriteLine(
-                $"{n}. {t.Title} | {t.GetStatus(now)} | {ConsoleFormat.FormatLocalDateTime(t.Schedule.StartTimeUtc)} | {t.Questions.Count} Qs"));
+            (test, rowNumber) => Console.WriteLine(
+                $"{rowNumber}. {test.Title} | {test.GetStatus(now)} | {ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc)} | {test.Questions.Count} Qs"));
     }
 }

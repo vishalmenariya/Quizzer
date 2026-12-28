@@ -23,7 +23,7 @@ internal sealed class AttemptAutoSubmitter
     }
 
     public Task<int> SyncExpiredForStudentAsync(IReadOnlyList<TestAttempt> attempts) =>
-        SyncExpiredAsync(attempts, a => a.Test);
+        SyncExpiredAsync(attempts, attempt => attempt.Test);
 
     public Task<int> SyncExpiredForTestAsync(IReadOnlyList<TestAttempt> attempts, Test test) =>
         SyncExpiredAsync(attempts, _ => test);
@@ -53,14 +53,14 @@ internal sealed class AttemptAutoSubmitter
         var now = _clock.UtcNow;
         var finalizedCount = 0;
 
-        foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.InProgress))
+        foreach (var attempt in attempts.Where(attempt => attempt.Status == AttemptStatus.InProgress))
         {
             var test = testSelector(attempt);
-            var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
-            if (now <= deadline)
+            var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
+            if (now <= effectiveDeadlineUtc)
                 continue;
 
-            await AutoSubmitAsync(attempt, test, deadline);
+            await AutoSubmitAsync(attempt, test, effectiveDeadlineUtc);
             finalizedCount++;
         }
 

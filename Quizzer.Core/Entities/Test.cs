@@ -41,27 +41,30 @@ public sealed class Test
     // Queries
     public TestStatus GetStatus(DateTime currentUtc) => Schedule.DetermineStatusAt(currentUtc);
 
-    public decimal GetTotalPoints() => _questions.Sum(q => q.Points);
+    public decimal GetTotalPoints() => _questions.Sum(question => question.Points);
 
     public decimal CalculateScore(TestAttempt attempt)
     {
         ArgumentNullException.ThrowIfNull(attempt);
 
-        var selectedByQuestion = attempt.Answers
-            .Where(a => a.SelectedOptionId.HasValue)
-            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId!.Value);
+        if (attempt.TestId != Id)
+            throw new ArgumentException("Attempt does not belong to this test.", nameof(attempt));
 
-        decimal score = 0m;
+        var selectedOptionByQuestionId = attempt.Answers
+            .Where(answer => answer.SelectedOptionId.HasValue)
+            .ToDictionary(answer => answer.QuestionId, answer => answer.SelectedOptionId!.Value);
+
+        decimal totalScore = 0m;
         foreach (var question in _questions)
         {
-            if (!selectedByQuestion.TryGetValue(question.Id, out var selectedOptionId))
+            if (!selectedOptionByQuestionId.TryGetValue(question.Id, out var selectedOptionId))
                 continue;
 
-            if (question.Options.Any(o => o.Id == selectedOptionId && o.IsCorrect))
-                score += question.Points;
+            if (question.Options.Any(option => option.Id == selectedOptionId && option.IsCorrect))
+                totalScore += question.Points;
         }
 
-        return score;
+        return totalScore;
     }
 
     // Preconditions
@@ -114,8 +117,8 @@ public sealed class Test
 
     private void EnsureOwnerOrAdmin(User actor)
     {
-        bool isCreator = actor.Id == CreatedByTeacherId;
-        bool isAdmin = actor.Role == UserRole.Admin;
+        var isCreator = actor.Id == CreatedByTeacherId;
+        var isAdmin = actor.Role == UserRole.Admin;
 
         if (!isCreator && !isAdmin)
             throw new UnauthorizedTestAccessException(actor.Id, Id);
@@ -149,6 +152,9 @@ public sealed class Test
     {
         ArgumentNullException.ThrowIfNull(question);
         EnsureCanModify(actor, currentUtc);
+
+        if (question.TestId != Id)
+            throw new ArgumentException("Question does not belong to this test.", nameof(question));
 
         _questions.Add(question);
     }
@@ -192,7 +198,7 @@ public sealed class Test
 
     private Question FindRequiredQuestion(Guid questionId)
     {
-        return _questions.FirstOrDefault(q => q.Id == questionId)
+        return _questions.FirstOrDefault(question => question.Id == questionId)
             ?? throw new QuestionNotFoundException(questionId);
     }
 }

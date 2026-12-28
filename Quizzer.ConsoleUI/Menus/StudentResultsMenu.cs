@@ -47,40 +47,41 @@ public sealed class StudentResultsMenu
     private async Task ViewAttemptResultFlowAsync(User student)
     {
         var attempts = await _studentTestService.GetStudentAttemptsAsync(student.Id);
-        var finalized = attempts.Where(a => a.Status != AttemptStatus.InProgress).ToList();
+        var finalizedAttempts = attempts.Where(attempt => attempt.Status != AttemptStatus.InProgress).ToList();
 
-        if (finalized.Count == 0)
+        if (finalizedAttempts.Count == 0)
         {
             ConsoleOutput.PrintInfo("You have no submitted attempts yet.");
             return;
         }
 
         ConsoleOutput.PrintFormHeader("SELECT AN ATTEMPT");
-        var selected = ConsolePrompt.SelectOrCancel(
-            finalized,
+        var selectedAttempt = ConsolePrompt.SelectOrCancel(
+            finalizedAttempts,
             "Attempt",
-            (a, n) => Console.WriteLine($"{n}. {a.TestTitle} | {a.Status} | {a.Score:0.##}/{a.TotalPoints:0.##}"));
-        if (selected is null)
+            (attempt, rowNumber) => Console.WriteLine(
+                $"{rowNumber}. {attempt.TestTitle} | {attempt.Status} | {attempt.Score:0.##}/{attempt.TotalPoints:0.##}"));
+        if (selectedAttempt is null)
             return;
 
         var result = await _resultService.GetStudentAttemptResultAsync(
             studentId: student.Id,
-            attemptId: selected.AttemptId);
+            attemptId: selectedAttempt.AttemptId);
 
         PrintResultView(result);
     }
 
     private static void PrintResultView(AttemptResultView result)
     {
-        var s = result.Summary;
-        ConsoleOutput.PrintHeader($"RESULT - {s.TestTitle}");
-        Console.WriteLine($"Status: {s.Status} | Score: {s.Score:0.##} / {s.TotalPoints:0.##} ({result.Percentage:0.##}%)");
-        Console.WriteLine($"Answered: {s.AnsweredCount}/{s.TotalQuestions} | Time Taken: {ConsoleFormat.FormatDuration(result.TimeTaken)}");
+        var summary = result.Summary;
+        ConsoleOutput.PrintHeader($"RESULT - {summary.TestTitle}");
+        Console.WriteLine($"Status: {summary.Status} | Score: {summary.Score:0.##} / {summary.TotalPoints:0.##} ({result.Percentage:0.##}%)");
+        Console.WriteLine($"Answered: {summary.AnsweredCount}/{summary.TotalQuestions} | Time Taken: {ConsoleFormat.FormatDuration(result.TimeTaken)}");
 
         if (!result.AreAnswersRevealed || result.Review is null)
         {
-            var unlockLocal = ConsoleFormat.FormatLocalDateTime(result.AnswersUnlockAtUtc);
-            ConsoleOutput.PrintInfo($"Question review and topic accuracy unlock after the test closes ({unlockLocal} local).");
+            var unlockTimeLocal = ConsoleFormat.FormatLocalDateTime(result.AnswersUnlockAtUtc);
+            ConsoleOutput.PrintInfo($"Question review and topic accuracy unlock after the test closes ({unlockTimeLocal} local).");
             return;
         }
 
@@ -102,19 +103,20 @@ public sealed class StudentResultsMenu
         ConsoleOutput.PrintHeader("QUESTION REVIEW");
         for (var i = 0; i < questions.Count; i++)
         {
-            var q = questions[i];
-            var tag = q.Outcome switch
+            var questionResult = questions[i];
+            var outcomeTag = questionResult.Outcome switch
             {
                 AnswerOutcome.Correct => "[CORRECT]",
                 AnswerOutcome.Incorrect => "[WRONG]",
                 _ => "[SKIPPED]"
             };
 
-            Console.WriteLine($"{i + 1}. {tag} ({q.TopicName}, {q.PointsEarned:0.##}/{q.Points:0.##} pts) {q.QuestionText}");
-            if (q.Outcome != AnswerOutcome.Skipped)
-                Console.WriteLine($"   Your answer:    {q.SelectedOptionText}");
-            if (q.Outcome != AnswerOutcome.Correct)
-                Console.WriteLine($"   Correct answer: {q.CorrectOptionText}");
+            Console.WriteLine(
+                $"{i + 1}. {outcomeTag} ({questionResult.TopicName}, {questionResult.PointsEarned:0.##}/{questionResult.Points:0.##} pts) {questionResult.QuestionText}");
+            if (questionResult.Outcome != AnswerOutcome.Skipped)
+                Console.WriteLine($"   Your answer:    {questionResult.SelectedOptionText}");
+            if (questionResult.Outcome != AnswerOutcome.Correct)
+                Console.WriteLine($"   Correct answer: {questionResult.CorrectOptionText}");
         }
     }
 
@@ -128,23 +130,23 @@ public sealed class StudentResultsMenu
         }
 
         ConsoleOutput.PrintFormHeader("COMPLETED TESTS");
-        var selected = ConsolePrompt.SelectOrCancel(completedTests, "Test", PrintCompletedTestRow);
-        if (selected is null)
+        var selectedTest = ConsolePrompt.SelectOrCancel(completedTests, "Test", PrintCompletedTestRow);
+        if (selectedTest is null)
             return;
 
         var leaderboard = await _resultService.GetLeaderboardAsync(
             actorId: student.Id,
-            testId: selected.TestId);
+            testId: selectedTest.TestId);
 
         ReportPrinter.PrintLeaderboard(leaderboard, student.Id);
     }
 
     private static void PrintCompletedTestRow(CompletedTestListingItem test, int number)
     {
-        var endLocal = ConsoleFormat.FormatLocalDateTime(test.EndTimeUtc);
-        var myScore = test.StudentScore.HasValue
+        var endTimeLocal = ConsoleFormat.FormatLocalDateTime(test.EndTimeUtc);
+        var scoreSummary = test.StudentScore.HasValue
             ? $"Your score: {test.StudentScore:0.##}/{test.TotalPoints:0.##}"
             : "Not attempted";
-        Console.WriteLine($"{number}. {test.Title} | Ended: {endLocal} | {myScore}");
+        Console.WriteLine($"{number}. {test.Title} | Ended: {endTimeLocal} | {scoreSummary}");
     }
 }

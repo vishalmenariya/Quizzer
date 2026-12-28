@@ -63,10 +63,14 @@ public sealed class Question
         if (option.QuestionId != Id)
             throw new ArgumentException("Option does not belong to this question.", nameof(option));
 
-        if (_options.Any(o => string.Equals(o.OptionText, option.OptionText, StringComparison.OrdinalIgnoreCase)))
+        if (_options.Count >= OptionRules.MaxCount)
+            throw new InvalidQuestionException($"A question cannot have more than {OptionRules.MaxCount} options.");
+
+        if (_options.Any(existingOption =>
+                string.Equals(existingOption.OptionText, option.OptionText, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidQuestionException("Question options must be unique.");
 
-        if (option.IsCorrect && _options.Any(o => o.IsCorrect))
+        if (option.IsCorrect && _options.Any(existingOption => existingOption.IsCorrect))
             throw new InvalidQuestionException("A question can have only one correct option.");
 
         _options.Add(option);

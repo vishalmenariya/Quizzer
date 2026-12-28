@@ -30,11 +30,11 @@ public sealed class ResultServiceTests
     public async Task GetStudentAttemptResultAsync_WhileTestIsLive_HidesCorrectAnswersAndReview()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await SaveCorrectAnswerAsync(student, session, qCsharp);
+        await SaveCorrectAnswerAsync(student, session, csharpQuestion);
         await _studentService.SubmitAttemptAsync(student.Id, session.Attempt.Id);
 
         var result = await _resultService.GetStudentAttemptResultAsync(student.Id, session.Attempt.Id);
@@ -50,11 +50,11 @@ public sealed class ResultServiceTests
     public async Task GetStudentAttemptResultAsync_AfterTestEnds_ReturnsFullBreakdownAndTopicAccuracy()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await SaveCorrectAnswerAsync(student, session, qCsharp);
+        await SaveCorrectAnswerAsync(student, session, csharpQuestion);
         await _studentService.SubmitAttemptAsync(student.Id, session.Attempt.Id);
 
         // Advance past EndTimeUtc (NowUtc + 2h).
@@ -89,11 +89,11 @@ public sealed class ResultServiceTests
     public async Task GetStudentAttemptResultAsync_OverdueAttempt_AutoSubmitsAndReturnsResult()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await SaveCorrectAnswerAsync(student, session, qCsharp);
+        await SaveCorrectAnswerAsync(student, session, csharpQuestion);
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(35));
         var result = await _resultService.GetStudentAttemptResultAsync(student.Id, session.Attempt.Id);
@@ -121,11 +121,11 @@ public sealed class ResultServiceTests
     public async Task GetCompletedTestsForLeaderboardAsync_ReturnsOnlyEndedTestsAndSyncsOverdueAttempt()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await SaveCorrectAnswerAsync(student, session, qCsharp);
+        await SaveCorrectAnswerAsync(student, session, csharpQuestion);
 
         Assert.Empty(await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id));
 
@@ -151,33 +151,33 @@ public sealed class ResultServiceTests
     [Fact]
     public async Task GetLeaderboardAsync_AfterTestEnds_RanksByScoreDescThenSubmissionTimeAsc()
     {
-        var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
-        var s3 = await TestDataFactory.SeedUserAsync(_users, "Carol", "carol@quizzer.com", UserRole.Student, _clock.UtcNow);
-        var (test, qCsharp, qSql) = await SeedTwoTopicTestAsync(teacher);
+        var (teacher, student1) = await SeedTeacherAndStudentAsync();
+        var student2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var student3 = await TestDataFactory.SeedUserAsync(_users, "Carol", "carol@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var (test, csharpQuestion, sqlQuestion) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
-        // s1 scores 2, submits at +5m
-        var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
-        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
+        // student1 scores 2, submits at +5m
+        var attempt1 = await _studentService.StartOrResumeAttemptAsync(student1.Id, test.Id);
+        await SaveCorrectAnswerAsync(student1, attempt1, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
-        await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student1.Id, attempt1.Attempt.Id);
 
-        // s2 scores 5, submits at +10m
-        var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
-        await SaveCorrectAnswerAsync(s2, a2, qSql);
+        // student2 scores 5, submits at +10m
+        var attempt2 = await _studentService.StartOrResumeAttemptAsync(student2.Id, test.Id);
+        await SaveCorrectAnswerAsync(student2, attempt2, csharpQuestion);
+        await SaveCorrectAnswerAsync(student2, attempt2, sqlQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
-        await _studentService.SubmitAttemptAsync(s2.Id, a2.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student2.Id, attempt2.Attempt.Id);
 
-        // s3 also scores 2, submits later at +12m
-        var a3 = await _studentService.StartOrResumeAttemptAsync(s3.Id, test.Id);
-        await SaveCorrectAnswerAsync(s3, a3, qCsharp);
+        // student3 also scores 2, submits later at +12m
+        var attempt3 = await _studentService.StartOrResumeAttemptAsync(student3.Id, test.Id);
+        await SaveCorrectAnswerAsync(student3, attempt3, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(2));
-        await _studentService.SubmitAttemptAsync(s3.Id, a3.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student3.Id, attempt3.Attempt.Id);
 
         _clock.AdvanceBy(TimeSpan.FromHours(2));
-        var leaderboard = await _resultService.GetLeaderboardAsync(s1.Id, test.Id);
+        var leaderboard = await _resultService.GetLeaderboardAsync(student1.Id, test.Id);
 
         Assert.Equal(3, leaderboard.Entries.Count);
         Assert.Equal("Bob", leaderboard.Entries[0].StudentName);
@@ -191,22 +191,22 @@ public sealed class ResultServiceTests
     [Fact]
     public async Task GetLeaderboardAsync_ExactScoreAndSubmissionTimeTie_SharesRank()
     {
-        var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (teacher, student1) = await SeedTeacherAndStudentAsync();
+        var student2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
-        var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
-        var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
-        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
+        var attempt1 = await _studentService.StartOrResumeAttemptAsync(student1.Id, test.Id);
+        var attempt2 = await _studentService.StartOrResumeAttemptAsync(student2.Id, test.Id);
+        await SaveCorrectAnswerAsync(student1, attempt1, csharpQuestion);
+        await SaveCorrectAnswerAsync(student2, attempt2, csharpQuestion);
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
-        await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
-        await _studentService.SubmitAttemptAsync(s2.Id, a2.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student1.Id, attempt1.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student2.Id, attempt2.Attempt.Id);
 
         _clock.AdvanceBy(TimeSpan.FromHours(2));
-        var leaderboard = await _resultService.GetLeaderboardAsync(s1.Id, test.Id);
+        var leaderboard = await _resultService.GetLeaderboardAsync(student1.Id, test.Id);
 
         Assert.Equal(1, leaderboard.Entries[0].Rank);
         Assert.Equal(1, leaderboard.Entries[1].Rank);
@@ -216,11 +216,11 @@ public sealed class ResultServiceTests
     public async Task GetLeaderboardAsync_SyncsOverdueInProgressAttemptIntoRankings()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        var (test, csharpQuestion, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await SaveCorrectAnswerAsync(student, session, qCsharp);
+        await SaveCorrectAnswerAsync(student, session, csharpQuestion);
 
         // Never submitted manually; move past window end.
         _clock.AdvanceBy(TimeSpan.FromHours(2));
@@ -269,23 +269,23 @@ public sealed class ResultServiceTests
     [Fact]
     public async Task GetTeacherTestReportAsync_ComputesStatsAndSortsWeakestTopicFirst()
     {
-        var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
-        var (test, qCsharp, qSql) = await SeedTwoTopicTestAsync(teacher);
+        var (teacher, student1) = await SeedTeacherAndStudentAsync();
+        var student2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var (test, csharpQuestion, sqlQuestion) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
-        // s1 gets both right (5 pts).
-        var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
-        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
-        await SaveCorrectAnswerAsync(s1, a1, qSql);
+        // student1 gets both right (5 pts).
+        var attempt1 = await _studentService.StartOrResumeAttemptAsync(student1.Id, test.Id);
+        await SaveCorrectAnswerAsync(student1, attempt1, csharpQuestion);
+        await SaveCorrectAnswerAsync(student1, attempt1, sqlQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(10));
-        await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student1.Id, attempt1.Attempt.Id);
 
-        // s2 gets C# right and skips SQL (2 pts).
-        var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
+        // student2 gets C# right and skips SQL (2 pts).
+        var attempt2 = await _studentService.StartOrResumeAttemptAsync(student2.Id, test.Id);
+        await SaveCorrectAnswerAsync(student2, attempt2, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(6));
-        await _studentService.SubmitAttemptAsync(s2.Id, a2.Attempt.Id);
+        await _studentService.SubmitAttemptAsync(student2.Id, attempt2.Attempt.Id);
 
         var report = await _resultService.GetTeacherTestReportAsync(teacher.Id, test.Id);
 
@@ -314,7 +314,7 @@ public sealed class ResultServiceTests
 
         Assert.Null(report.ScoreStats);
         Assert.Equal(0, report.Counts.TotalAttempts);
-        Assert.All(report.TopicAccuracies, t => Assert.Equal(0m, t.AccuracyPercentage));
+        Assert.All(report.TopicAccuracies, topicAccuracy => Assert.Equal(0m, topicAccuracy.AccuracyPercentage));
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class ResultServiceTests
 
     private Task SaveCorrectAnswerAsync(User student, StudentAttemptSession session, Question question)
     {
-        var correctOptionId = question.Options.First(o => o.IsCorrect).Id;
+        var correctOptionId = question.Options.First(option => option.IsCorrect).Id;
         return _studentService.SaveAnswerAsync(
             student.Id,
             new SaveAnswerRequest(session.Attempt.Id, question.Id, correctOptionId));
@@ -351,15 +351,15 @@ public sealed class ResultServiceTests
         var sql = new Topic("SQL", _clock.UtcNow);
         var test = TestDataFactory.CreateScheduledTest(teacher.Id, "Backend Assessment", NowUtc);
 
-        var qCsharp = TestDataFactory.CreateManualQuestion(test.Id, csharp.Id, "C# question?", 2m, "Correct C#", "Wrong C#");
-        NavigationHydrator.Set(qCsharp, nameof(Question.Topic), csharp);
+        var csharpQuestion = TestDataFactory.CreateManualQuestion(test.Id, csharp.Id, "C# question?", 2m, "Correct C#", "Wrong C#");
+        NavigationHydrator.Set(csharpQuestion, nameof(Question.Topic), csharp);
 
-        var qSql = TestDataFactory.CreateManualQuestion(test.Id, sql.Id, "SQL question?", 3m, "Correct SQL", "Wrong SQL");
-        NavigationHydrator.Set(qSql, nameof(Question.Topic), sql);
+        var sqlQuestion = TestDataFactory.CreateManualQuestion(test.Id, sql.Id, "SQL question?", 3m, "Correct SQL", "Wrong SQL");
+        NavigationHydrator.Set(sqlQuestion, nameof(Question.Topic), sql);
 
-        test.AddQuestion(qCsharp, teacher, _clock.UtcNow);
-        test.AddQuestion(qSql, teacher, _clock.UtcNow);
+        test.AddQuestion(csharpQuestion, teacher, _clock.UtcNow);
+        test.AddQuestion(sqlQuestion, teacher, _clock.UtcNow);
         await _tests.AddAsync(test);
-        return (test, qCsharp, qSql);
+        return (test, csharpQuestion, sqlQuestion);
     }
 }

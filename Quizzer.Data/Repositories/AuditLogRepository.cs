@@ -19,7 +19,7 @@ public sealed class AuditLogRepository : IAuditLogRepository
     public async Task<IReadOnlyList<AuditLog>> GetRecentAsync(int count)
     {
         return await ReadOnlyLogsWithActor()
-            .OrderByDescending(a => a.TimestampUtc)
+            .OrderByDescending(log => log.TimestampUtc)
             .Take(count)
             .ToListAsync();
     }
@@ -32,28 +32,28 @@ public sealed class AuditLogRepository : IAuditLogRepository
         var query = ReadOnlyLogsWithActor();
 
         if (filter.ActorId.HasValue)
-            query = query.Where(a => a.ActorId == filter.ActorId.Value);
+            query = query.Where(log => log.ActorId == filter.ActorId.Value);
 
         if (!string.IsNullOrWhiteSpace(filter.Action))
         {
             var normalizedAction = filter.Action.Trim().ToUpperInvariant();
-            query = query.Where(a => a.Action == normalizedAction);
+            query = query.Where(log => log.Action == normalizedAction);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.EntityType))
         {
-            var entityType = filter.EntityType.Trim();
-            query = query.Where(a => a.EntityType == entityType);
+            var trimmedEntityType = filter.EntityType.Trim();
+            query = query.Where(log => log.EntityType == trimmedEntityType);
         }
 
         if (filter.FromUtc.HasValue)
-            query = query.Where(a => a.TimestampUtc >= filter.FromUtc.Value);
+            query = query.Where(log => log.TimestampUtc >= filter.FromUtc.Value);
 
         if (filter.ToUtc.HasValue)
-            query = query.Where(a => a.TimestampUtc <= filter.ToUtc.Value);
+            query = query.Where(log => log.TimestampUtc <= filter.ToUtc.Value);
 
         return await query
-            .OrderByDescending(a => a.TimestampUtc)
+            .OrderByDescending(log => log.TimestampUtc)
             .Take(filter.Limit)
             .ToListAsync();
     }
@@ -61,5 +61,5 @@ public sealed class AuditLogRepository : IAuditLogRepository
     private IQueryable<AuditLog> ReadOnlyLogsWithActor() =>
         _db.AuditLogs
             .AsNoTracking()
-            .Include(a => a.Actor);
+            .Include(log => log.Actor);
 }

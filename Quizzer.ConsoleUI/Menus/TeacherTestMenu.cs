@@ -67,10 +67,10 @@ public sealed class TeacherTestMenu
         ConsoleOutput.PrintCancelHint();
         var validName = ConsolePrompt.ReadValidated(
             "New topic name",
-            v => InputValidator.ValidateTopicName(v));
+            candidateName => InputValidator.ValidateTopicName(candidateName));
 
-        var created = await _testService.CreateTopicAsync(teacher.Id, validName);
-        ConsoleOutput.PrintSuccess($"Topic '{created.Name}' created.");
+        var createdTopic = await _testService.CreateTopicAsync(teacher.Id, validName);
+        ConsoleOutput.PrintSuccess($"Topic '{createdTopic.Name}' created.");
     }
 
     private async Task CreateTestAsync(User teacher)
@@ -104,14 +104,14 @@ public sealed class TeacherTestMenu
     // Selected test management
     private async Task ManageSelectedTestAsync(User teacher)
     {
-        var selected = await MenuRunner.TryRunAsync(() => SelectTestAsync(teacher));
-        if (selected is null)
+        var selectedTest = await MenuRunner.TryRunAsync(() => SelectTestAsync(teacher));
+        if (selectedTest is null)
             return;
 
         while (true)
         {
             var test = await MenuRunner.TryRunAsync<Test>(async () =>
-                await _testService.GetTestDetailsAsync(actorId: teacher.Id, testId: selected.Id));
+                await _testService.GetTestDetailsAsync(actorId: teacher.Id, testId: selectedTest.Id));
             if (test is null)
                 return;
 
@@ -171,19 +171,22 @@ public sealed class TeacherTestMenu
 
         var now = _clock.UtcNow;
         ConsoleOutput.PrintFormHeader("SELECT A TEST");
-        return ConsolePrompt.SelectOrCancel(tests, "Test", (t, n) => PrintTestRow(t, n, now));
+        return ConsolePrompt.SelectOrCancel(
+            tests,
+            "Test",
+            (test, rowNumber) => PrintTestRow(test, rowNumber, now));
     }
 
     private void PrintTestSummaryHeader(Test test)
     {
         var status = test.GetStatus(_clock.UtcNow);
         var archivedTag = test.IsArchived ? " [ARCHIVED]" : string.Empty;
-        var startLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc);
-        var endLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.EndTimeUtc);
+        var startTimeLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc);
+        var endTimeLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.EndTimeUtc);
 
         ConsoleOutput.PrintHeader($"{test.Title}{archivedTag}");
         Console.WriteLine($"Status: {status} | Questions: {test.Questions.Count} | Duration: {test.Schedule.DurationMinutes} min");
-        Console.WriteLine($"Window (local): {startLocal} to {endLocal}");
+        Console.WriteLine($"Window (local): {startTimeLocal} to {endTimeLocal}");
         if (!string.IsNullOrWhiteSpace(test.Description))
             Console.WriteLine($"Description: {test.Description}");
         Console.WriteLine();
@@ -201,15 +204,15 @@ public sealed class TeacherTestMenu
         ConsoleOutput.PrintHeader($"QUESTIONS ({questions.Count})");
         for (var i = 0; i < questions.Count; i++)
         {
-            var q = questions[i];
-            var sourceTag = q.IsAiGenerated ? "[AI]" : "[Manual]";
-            var topicName = q.Topic?.Name ?? "Unknown Topic";
-            Console.WriteLine($"{i + 1}. {sourceTag} ({topicName}, {q.Points} pts) {q.QuestionText}");
+            var question = questions[i];
+            var sourceTag = question.IsAiGenerated ? "[AI]" : "[Manual]";
+            var topicName = question.Topic?.Name ?? "Unknown Topic";
+            Console.WriteLine($"{i + 1}. {sourceTag} ({topicName}, {question.Points} pts) {question.QuestionText}");
 
-            foreach (var option in q.Options)
+            foreach (var option in question.Options)
             {
-                var marker = option.IsCorrect ? "[*]" : "[ ]";
-                Console.WriteLine($"   {marker} {option.OptionText}");
+                var correctMarker = option.IsCorrect ? "[*]" : "[ ]";
+                Console.WriteLine($"   {correctMarker} {option.OptionText}");
             }
         }
     }
@@ -224,7 +227,7 @@ public sealed class TeacherTestMenu
 
         var questionText = ConsolePrompt.ReadValidated(
             "Question text",
-            v => InputValidator.ValidateRequiredText(v, QuestionDetails.MaxTextLength, "questionText"));
+            candidateText => InputValidator.ValidateRequiredText(candidateText, QuestionDetails.MaxTextLength, "questionText"));
 
         var points = ConsolePrompt.ReadPositiveDecimal("Points (e.g. 1 or 2.5)");
         var options = ReadOptions();
@@ -242,14 +245,14 @@ public sealed class TeacherTestMenu
             $"Number of options ({OptionRules.MinCount}-{OptionRules.MaxCount})",
             OptionRules.MinCount,
             OptionRules.MaxCount);
-        var texts = new List<string>(count);
+        var optionTexts = new List<string>(count);
 
         for (var i = 1; i <= count; i++)
-            texts.Add(ReadUniqueOptionText(i, texts));
+            optionTexts.Add(ReadUniqueOptionText(i, optionTexts));
 
         var correctIndex = ConsolePrompt.ReadIndexInRange($"Correct option number (1-{count})", 1, count);
-        return texts
-            .Select((text, idx) => new OptionInput(text, isCorrect: idx == correctIndex - 1))
+        return optionTexts
+            .Select((text, optionIndex) => new OptionInput(text, isCorrect: optionIndex == correctIndex - 1))
             .ToList();
     }
 
@@ -257,12 +260,12 @@ public sealed class TeacherTestMenu
     {
         while (true)
         {
-            var text = ConsolePrompt.ReadValidated(
+            var optionText = ConsolePrompt.ReadValidated(
                 $"Option {optionNumber}",
-                v => InputValidator.ValidateRequiredText(v, OptionRules.MaxTextLength, "optionText"));
+                candidateText => InputValidator.ValidateRequiredText(candidateText, OptionRules.MaxTextLength, "optionText"));
 
-            if (!existing.Contains(text, StringComparer.OrdinalIgnoreCase))
-                return text;
+            if (!existing.Contains(optionText, StringComparer.OrdinalIgnoreCase))
+                return optionText;
 
             ConsoleOutput.PrintError("Options must be unique.");
         }
@@ -284,7 +287,7 @@ public sealed class TeacherTestMenu
 
         var newText = ConsolePrompt.ReadOptionalValidated(
             $"Question text [{ConsoleFormat.Truncate(question.QuestionText, 40)}]",
-            v => InputValidator.ValidateRequiredText(v, QuestionDetails.MaxTextLength, "questionText"),
+            candidateText => InputValidator.ValidateRequiredText(candidateText, QuestionDetails.MaxTextLength, "questionText"),
             question.QuestionText);
 
         var newPoints = ConsolePrompt.ReadOptionalPositiveDecimal($"Points [{question.Points}]", question.Points);
@@ -347,8 +350,8 @@ public sealed class TeacherTestMenu
         if (topics is null)
             return null;
 
-        var index = ConsolePrompt.ReadIndexInRange("Topic number (0 to cancel)", 0, topics.Count);
-        return index == 0 ? null : topics[index - 1];
+        var selectedNumber = ConsolePrompt.ReadIndexInRange("Topic number (0 to cancel)", 0, topics.Count);
+        return selectedNumber == 0 ? null : topics[selectedNumber - 1];
     }
 
     private async Task<Topic?> SelectTopicOrKeepCurrentAsync(Guid currentTopicId)
@@ -357,10 +360,10 @@ public sealed class TeacherTestMenu
         if (topics is null)
             return null;
 
-        var index = ConsolePrompt.ReadIndexInRange("Topic number (0 to keep current)", 0, topics.Count);
-        return index == 0
-            ? topics.FirstOrDefault(t => t.Id == currentTopicId)
-            : topics[index - 1];
+        var selectedNumber = ConsolePrompt.ReadIndexInRange("Topic number (0 to keep current)", 0, topics.Count);
+        return selectedNumber == 0
+            ? topics.FirstOrDefault(topic => topic.Id == currentTopicId)
+            : topics[selectedNumber - 1];
     }
 
     private async Task<IReadOnlyList<Topic>?> LoadAndPrintTopicsAsync()
@@ -387,16 +390,18 @@ public sealed class TeacherTestMenu
         }
 
         PrintQuestions(test);
-        var index = ConsolePrompt.ReadIndexInRange("Question number (0 to cancel)", 0, questions.Count);
-        return index == 0 ? null : questions[index - 1];
+        var selectedNumber = ConsolePrompt.ReadIndexInRange("Question number (0 to cancel)", 0, questions.Count);
+        return selectedNumber == 0 ? null : questions[selectedNumber - 1];
     }
 
     private static TestMetadata ReadTestMetadata()
     {
-        var title = ConsolePrompt.ReadValidated("Title", v => InputValidator.ValidateTestTitle(v));
+        var title = ConsolePrompt.ReadValidated(
+            "Title",
+            candidateTitle => InputValidator.ValidateTestTitle(candidateTitle));
         var description = ConsolePrompt.ReadOptionalValidated(
             "Description (optional, Enter to leave blank)",
-            v => InputValidator.ValidateTestDescription(v),
+            candidateDescription => InputValidator.ValidateTestDescription(candidateDescription),
             defaultValue: string.Empty);
 
         return new TestMetadata(title, description);
@@ -443,8 +448,8 @@ public sealed class TeacherTestMenu
     {
         var status = test.GetStatus(now);
         var archivedTag = test.IsArchived ? " [ARCHIVED]" : string.Empty;
-        var startLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc);
-        Console.WriteLine($"{number}. {test.Title}{archivedTag} | {status} | {startLocal} | {test.Schedule.DurationMinutes} min | {test.Questions.Count} Qs");
+        var startTimeLocal = ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc);
+        Console.WriteLine($"{number}. {test.Title}{archivedTag} | {status} | {startTimeLocal} | {test.Schedule.DurationMinutes} min | {test.Questions.Count} Qs");
     }
 
     private static void PrintTopics(IReadOnlyList<Topic> topics)

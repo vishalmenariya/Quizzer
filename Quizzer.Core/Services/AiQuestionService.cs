@@ -57,15 +57,15 @@ public sealed class AiQuestionService : IAiQuestionService
         if (rawDrafts is null || rawDrafts.Count == 0)
             throw new AiGenerationFailedException("The AI provider returned no questions.");
 
-        var normalized = new List<GeneratedQuestionDraft>(rawDrafts.Count);
+        var normalizedDrafts = new List<GeneratedQuestionDraft>(rawDrafts.Count);
         for (var i = 0; i < rawDrafts.Count; i++)
-            normalized.Add(NormalizeDraft(rawDrafts[i], i + 1));
+            normalizedDrafts.Add(NormalizeDraft(rawDrafts[i], i + 1));
 
-        if (normalized.Count != expectedCount)
+        if (normalizedDrafts.Count != expectedCount)
             throw new AiGenerationFailedException(
-                $"Expected {expectedCount} question(s), but the AI provider returned {normalized.Count}.");
+                $"Expected {expectedCount} question(s), but the AI provider returned {normalizedDrafts.Count}.");
 
-        return normalized;
+        return normalizedDrafts;
     }
 
     private static GeneratedQuestionDraft NormalizeDraft(GeneratedQuestionDraft? draft, int draftNumber)
@@ -82,12 +82,12 @@ public sealed class AiQuestionService : IAiQuestionService
             throw new AiGenerationFailedException($"AI generated an invalid question: {ex.Message}", ex);
         }
 
-        var cleanOptions = draft.Options
-            .Select(o => new GeneratedOptionDraft(o.Text.Trim(), o.IsCorrect))
+        var normalizedOptions = draft.Options
+            .Select(option => new GeneratedOptionDraft(option.Text.Trim(), option.IsCorrect))
             .ToList()
             .AsReadOnly();
 
-        return new GeneratedQuestionDraft(draft.QuestionText.Trim(), cleanOptions);
+        return new GeneratedQuestionDraft(draft.QuestionText.Trim(), normalizedOptions);
     }
 
     public async Task<IReadOnlyList<Question>> SaveDraftsAsync(
@@ -127,11 +127,11 @@ public sealed class AiQuestionService : IAiQuestionService
 
         foreach (var draft in request.Drafts)
         {
-            var details = new QuestionDetails(request.TopicId, draft.QuestionText.Trim(), request.PointsPerQuestion);
+            var details = new QuestionDetails(request.TopicId, draft.QuestionText, request.PointsPerQuestion);
             var question = Question.CreateAiGenerated(testId, details);
             QuestionFactory.AddOptions(
                 question,
-                draft.Options.Select(o => new OptionInput(o.Text, o.IsCorrect)));
+                draft.Options.Select(option => new OptionInput(option.Text, option.IsCorrect)));
 
             questions.Add(question);
         }

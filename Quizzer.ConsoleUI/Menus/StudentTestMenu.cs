@@ -73,7 +73,7 @@ public sealed class StudentTestMenu
             return;
 
         var liveTests = tests
-            .Where(t => t.Status == TestStatus.Live && t.AttemptStatus is null or AttemptStatus.InProgress)
+            .Where(test => test.Status == TestStatus.Live && test.AttemptStatus is null or AttemptStatus.InProgress)
             .ToList();
 
         if (liveTests.Count == 0)
@@ -83,14 +83,14 @@ public sealed class StudentTestMenu
             return;
         }
 
-        var selected = TrySelectLiveTest(liveTests);
-        if (selected is null)
+        var selectedTest = TrySelectLiveTest(liveTests);
+        if (selectedTest is null)
             return;
 
         var session = await MenuRunner.TryRunAsync<StudentAttemptSession>(async () =>
             await _studentTestService.StartOrResumeAttemptAsync(
                 studentId: student.Id,
-                testId: selected.TestId));
+                testId: selectedTest.TestId));
         if (session is null)
             return;
 
@@ -121,24 +121,26 @@ public sealed class StudentTestMenu
 
     private async Task RunAttemptLoopAsync(StudentAttemptSession session, User student)
     {
-        var selections = session.Questions.ToDictionary(q => q.Id, q => q.SelectedOptionId);
-        var state = new ActiveAttemptState(session.Attempt.Id, student.Id, selections);
+        var selectionsByQuestionId = session.Questions.ToDictionary(
+            question => question.Id,
+            question => question.SelectedOptionId);
+        var state = new ActiveAttemptState(session.Attempt.Id, student.Id, selectionsByQuestionId);
 
         ConsoleOutput.PrintInfo("Timer runs continuously in real time. Answers save automatically when selected.");
 
         while (true)
         {
-            var remaining = session.EffectiveDeadlineUtc - _clock.UtcNow;
-            if (remaining < TimeSpan.Zero)
+            var remainingTime = session.EffectiveDeadlineUtc - _clock.UtcNow;
+            if (remainingTime < TimeSpan.Zero)
             {
                 await AutoFinalizeAndPrintAsync(state);
                 return;
             }
 
-            PrintQuestionScreen(session, state, remaining);
+            PrintQuestionScreen(session, state, remainingTime);
 
-            var rawAction = ConsoleInput.ReadLine("Action");
-            if (await HandleAttemptActionAsync(session.Questions, state, rawAction) == AttemptLoopOutcome.Exit)
+            var actionInput = ConsoleInput.ReadLine("Action");
+            if (await HandleAttemptActionAsync(session.Questions, state, actionInput) == AttemptLoopOutcome.Exit)
                 return;
         }
     }
@@ -146,15 +148,15 @@ public sealed class StudentTestMenu
     private static void PrintQuestionScreen(
         StudentAttemptSession session,
         ActiveAttemptState state,
-        TimeSpan remaining)
+        TimeSpan remainingTime)
     {
         var question = session.Questions[state.CurrentIndex];
         var selectedOptionId = state.Selections[question.Id];
-        var answeredCount = state.Selections.Values.Count(id => id.HasValue);
+        var answeredCount = state.Selections.Values.Count(optionId => optionId.HasValue);
         var totalQuestions = session.Questions.Count;
 
         ConsoleOutput.PrintHeader(
-            $"{session.TestTitle} | Q{state.CurrentIndex + 1}/{totalQuestions} | Time Left: {ConsoleFormat.FormatDuration(remaining)} | Answered: {answeredCount}/{totalQuestions}");
+            $"{session.TestTitle} | Q{state.CurrentIndex + 1}/{totalQuestions} | Time Left: {ConsoleFormat.FormatDuration(remainingTime)} | Answered: {answeredCount}/{totalQuestions}");
         Console.WriteLine($"Topic: {question.TopicName} | Points: {question.Points:0.##}");
         Console.WriteLine();
         Console.WriteLine(question.QuestionText);
@@ -162,9 +164,9 @@ public sealed class StudentTestMenu
 
         for (var i = 0; i < question.Options.Count; i++)
         {
-            var opt = question.Options[i];
-            var marker = selectedOptionId == opt.Id ? "[*]" : "[ ]";
-            Console.WriteLine($"  {i + 1}. {marker} {opt.Text}");
+            var option = question.Options[i];
+            var selectionMarker = selectedOptionId == option.Id ? "[*]" : "[ ]";
+            Console.WriteLine($"  {i + 1}. {selectionMarker} {option.Text}");
         }
 
         Console.WriteLine();
@@ -174,11 +176,11 @@ public sealed class StudentTestMenu
     private async Task<AttemptLoopOutcome> HandleAttemptActionAsync(
         IReadOnlyList<StudentQuestionView> questions,
         ActiveAttemptState state,
-        string rawAction)
+        string actionInput)
     {
         var question = questions[state.CurrentIndex];
 
-        switch (rawAction.ToUpperInvariant())
+        switch (actionInput.ToUpperInvariant())
         {
             case "Q":
                 ConsoleOutput.PrintInfo("Progress saved. Your timer continues running until the deadline.");
@@ -191,21 +193,21 @@ public sealed class StudentTestMenu
                 MoveToQuestion(state, state.CurrentIndex - 1, questions.Count, "You are on the first question.");
                 return AttemptLoopOutcome.Continue;
             case "J":
-                var target = TryReadJumpIndex(questions.Count);
-                if (target.HasValue)
-                    state.CurrentIndex = target.Value - 1;
+                var targetQuestionNumber = TryReadJumpIndex(questions.Count);
+                if (targetQuestionNumber.HasValue)
+                    state.CurrentIndex = targetQuestionNumber.Value - 1;
                 return AttemptLoopOutcome.Continue;
             case "C":
                 return await TrySaveAnswerAsync(state, question.Id, null)
                     ? AttemptLoopOutcome.Exit
                     : AttemptLoopOutcome.Continue;
             case "S":
-                var unanswered = questions.Count - state.Selections.Values.Count(id => id.HasValue);
-                return await TryManualSubmitAsync(state, unanswered)
+                var unansweredCount = questions.Count - state.Selections.Values.Count(optionId => optionId.HasValue);
+                return await TryManualSubmitAsync(state, unansweredCount)
                     ? AttemptLoopOutcome.Exit
                     : AttemptLoopOutcome.Continue;
             default:
-                return await HandleOptionInputAsync(questions, state, question, rawAction);
+                return await HandleOptionInputAsync(questions, state, question, actionInput);
         }
     }
 
@@ -213,17 +215,17 @@ public sealed class StudentTestMenu
         IReadOnlyList<StudentQuestionView> questions,
         ActiveAttemptState state,
         StudentQuestionView question,
-        string rawAction)
+        string actionInput)
     {
-        if (!int.TryParse(rawAction, NumberStyles.Integer, CultureInfo.InvariantCulture, out var optionNum)
-            || optionNum < 1 || optionNum > question.Options.Count)
+        if (!int.TryParse(actionInput, NumberStyles.Integer, CultureInfo.InvariantCulture, out var optionNumber)
+            || optionNumber < 1 || optionNumber > question.Options.Count)
         {
             ConsoleOutput.PrintError($"Invalid input. Enter 1-{question.Options.Count}, C, P, N, J, S, or Q.");
             return AttemptLoopOutcome.Continue;
         }
 
-        var optionId = question.Options[optionNum - 1].Id;
-        if (await TrySaveAnswerAsync(state, question.Id, optionId))
+        var selectedOptionId = question.Options[optionNumber - 1].Id;
+        if (await TrySaveAnswerAsync(state, question.Id, selectedOptionId))
             return AttemptLoopOutcome.Exit;
 
         if (state.CurrentIndex < questions.Count - 1)
@@ -289,18 +291,18 @@ public sealed class StudentTestMenu
     private async Task PrintAttemptOutcomeAsync(ActiveAttemptState state)
     {
         var attempts = await _studentTestService.GetStudentAttemptsAsync(state.StudentId);
-        var match = attempts.FirstOrDefault(a => a.AttemptId == state.AttemptId);
-        if (match is not null)
-            PrintSummaryOutcome(match);
+        var matchingAttempt = attempts.FirstOrDefault(attempt => attempt.AttemptId == state.AttemptId);
+        if (matchingAttempt is not null)
+            PrintSummaryOutcome(matchingAttempt);
     }
 
     private async Task<bool> TryManualSubmitAsync(ActiveAttemptState state, int unansweredCount)
     {
-        var warning = unansweredCount > 0
+        var warningMessage = unansweredCount > 0
             ? $"You have {unansweredCount} unanswered question(s). Submit anyway?"
             : "Submit test now? You cannot change answers afterwards.";
 
-        if (!ConfirmSubmit(warning))
+        if (!ConfirmSubmit(warningMessage))
             return false;
 
         await AutoFinalizeAndPrintAsync(state);
@@ -359,20 +361,21 @@ public sealed class StudentTestMenu
 
         for (var i = 0; i < attempts.Count; i++)
         {
-            var a = attempts[i];
-            var startedLocal = ConsoleFormat.FormatLocalDateTime(a.StartedAtUtc);
-            var scoreText = a.Status == AttemptStatus.InProgress
+            var attempt = attempts[i];
+            var startedAtLocal = ConsoleFormat.FormatLocalDateTime(attempt.StartedAtUtc);
+            var scoreText = attempt.Status == AttemptStatus.InProgress
                 ? "In Progress"
-                : $"{a.Score:0.##} / {a.TotalPoints:0.##}";
+                : $"{attempt.Score:0.##} / {attempt.TotalPoints:0.##}";
 
-            Console.WriteLine($"{i + 1}. {a.TestTitle} | {a.Status} | Score: {scoreText} | Answered: {a.AnsweredCount}/{a.TotalQuestions} | Started: {startedLocal}");
+            Console.WriteLine(
+                $"{i + 1}. {attempt.TestTitle} | {attempt.Status} | Score: {scoreText} | Answered: {attempt.AnsweredCount}/{attempt.TotalQuestions} | Started: {startedAtLocal}");
         }
     }
 
     private static void PrintListingItem(StudentTestListingItem test, int number)
     {
-        var startLocal = ConsoleFormat.FormatLocalDateTime(test.StartTimeUtc);
-        var endLocal = ConsoleFormat.FormatLocalDateTime(test.EndTimeUtc);
+        var startTimeLocal = ConsoleFormat.FormatLocalDateTime(test.StartTimeUtc);
+        var endTimeLocal = ConsoleFormat.FormatLocalDateTime(test.EndTimeUtc);
         var attemptTag = test.AttemptStatus switch
         {
             null => "Not Started",
@@ -381,7 +384,7 @@ public sealed class StudentTestMenu
         };
 
         Console.WriteLine($"{number}. [{test.Status}] {test.Title} | {test.QuestionCount} Qs ({test.TotalPoints:0.##} pts) | {test.DurationMinutes} min | {attemptTag}");
-        Console.WriteLine($"   Window (local): {startLocal} to {endLocal}");
+        Console.WriteLine($"   Window (local): {startTimeLocal} to {endTimeLocal}");
     }
 
     private enum AttemptLoopOutcome

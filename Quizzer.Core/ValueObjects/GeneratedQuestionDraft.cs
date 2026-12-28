@@ -16,10 +16,10 @@ public sealed record GeneratedQuestionDraft(
             throw new InvalidQuestionException(
                 $"Draft {draftNumber}: question text exceeds {QuestionDetails.MaxTextLength} characters.");
 
-        var optionTuples = Options?
-            .Select(o => o is null ? ((string?)null, false) : (o.Text, o.IsCorrect))
+        var optionEntries = Options?
+            .Select(option => option is null ? ((string?)null, false) : (option.Text, option.IsCorrect))
             .ToList();
 
-        OptionRules.EnsureValid(optionTuples, $"Draft {draftNumber}: ");
+        OptionRules.EnsureValid(optionEntries, $"Draft {draftNumber}: ");
     }
 }

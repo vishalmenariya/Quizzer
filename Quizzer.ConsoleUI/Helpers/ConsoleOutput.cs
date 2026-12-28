@@ -25,10 +25,10 @@ public static class ConsoleOutput
 
     private static void PrintColored(string message, ConsoleColor color)
     {
-        var previous = Console.ForegroundColor;
+        var previousColor = Console.ForegroundColor;
         Console.ForegroundColor = color;
         Console.WriteLine(message);
-        Console.ForegroundColor = previous;
+        Console.ForegroundColor = previousColor;
     }
 
     public static void Pause()

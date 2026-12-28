@@ -100,52 +100,52 @@ public sealed class AdminUsersMenu
             return;
 
         var request = new RegisterUserRequest(name, email, password, role.Value);
-        var created = await _adminUserService.CreateUserAsync(admin.Id, request);
-        ConsoleOutput.PrintSuccess($"Created {created.Role} account for {created.Name} ({created.Email}).");
+        var createdUser = await _adminUserService.CreateUserAsync(admin.Id, request);
+        ConsoleOutput.PrintSuccess($"Created {createdUser.Role} account for {createdUser.Name} ({createdUser.Email}).");
     }
 
     private async Task ChangeRoleAsync(User admin)
     {
-        var target = await SelectUserAsync(admin, "SELECT USER TO CHANGE ROLE");
-        if (target is null)
+        var targetUser = await SelectUserAsync(admin, "SELECT USER TO CHANGE ROLE");
+        if (targetUser is null)
             return;
 
-        var newRole = ReadRoleSelection($"New role for {target.Name} (current: {target.Role})");
+        var newRole = ReadRoleSelection($"New role for {targetUser.Name} (current: {targetUser.Role})");
         if (!newRole.HasValue)
             return;
 
-        if (!ConsolePrompt.ConfirmAction($"Change {target.Email} from {target.Role} to {newRole.Value}?"))
+        if (!ConsolePrompt.ConfirmAction($"Change {targetUser.Email} from {targetUser.Role} to {newRole.Value}?"))
             return;
 
-        var updated = await _adminUserService.ChangeUserRoleAsync(
+        var updatedUser = await _adminUserService.ChangeUserRoleAsync(
             adminId: admin.Id,
-            targetUserId: target.Id,
+            targetUserId: targetUser.Id,
             newRole: newRole.Value);
 
-        ConsoleOutput.PrintSuccess($"{updated.Email} is now {updated.Role}.");
+        ConsoleOutput.PrintSuccess($"{updatedUser.Email} is now {updatedUser.Role}.");
     }
 
     private async Task ActivateUserAsync(User admin)
     {
-        var target = await SelectUserAsync(admin, "SELECT USER TO ACTIVATE");
-        if (target is null)
+        var targetUser = await SelectUserAsync(admin, "SELECT USER TO ACTIVATE");
+        if (targetUser is null)
             return;
 
-        await _adminUserService.ActivateUserAsync(adminId: admin.Id, targetUserId: target.Id);
-        ConsoleOutput.PrintSuccess($"{target.Email} is now active.");
+        await _adminUserService.ActivateUserAsync(adminId: admin.Id, targetUserId: targetUser.Id);
+        ConsoleOutput.PrintSuccess($"{targetUser.Email} is now active.");
     }
 
     private async Task DeactivateUserAsync(User admin)
     {
-        var target = await SelectUserAsync(admin, "SELECT USER TO DEACTIVATE");
-        if (target is null)
+        var targetUser = await SelectUserAsync(admin, "SELECT USER TO DEACTIVATE");
+        if (targetUser is null)
             return;
 
-        if (!ConsolePrompt.ConfirmAction($"Deactivate {target.Email}? They will be blocked from signing in."))
+        if (!ConsolePrompt.ConfirmAction($"Deactivate {targetUser.Email}? They will be blocked from signing in."))
             return;
 
-        await _adminUserService.DeactivateUserAsync(adminId: admin.Id, targetUserId: target.Id);
-        ConsoleOutput.PrintSuccess($"{target.Email} has been deactivated.");
+        await _adminUserService.DeactivateUserAsync(adminId: admin.Id, targetUserId: targetUser.Id);
+        ConsoleOutput.PrintSuccess($"{targetUser.Email} has been deactivated.");
     }
 
     private async Task<AdminUserView?> SelectUserAsync(User admin, string header)
@@ -158,7 +158,10 @@ public sealed class AdminUsersMenu
         }
 
         ConsoleOutput.PrintFormHeader(header);
-        return ConsolePrompt.SelectOrCancel(users, "User", (u, n) => PrintUserRow(u, n, admin.Id));
+        return ConsolePrompt.SelectOrCancel(
+            users,
+            "User",
+            (user, rowNumber) => PrintUserRow(user, rowNumber, admin.Id));
     }
 
     private static UserRole? ReadRoleSelection(string prompt)
@@ -169,8 +172,8 @@ public sealed class AdminUsersMenu
         Console.WriteLine("3. Admin");
         Console.WriteLine("0. Cancel");
 
-        var choice = ConsolePrompt.ReadIndexInRange("Role number", 0, 3);
-        return choice switch
+        var selectedNumber = ConsolePrompt.ReadIndexInRange("Role number", 0, 3);
+        return selectedNumber switch
         {
             1 => UserRole.Student,
             2 => UserRole.Teacher,
@@ -193,9 +196,9 @@ public sealed class AdminUsersMenu
 
     private static void PrintUserRow(AdminUserView user, int number, Guid currentAdminId)
     {
-        var status = user.IsActive ? "Active" : "Inactive";
+        var activeStatus = user.IsActive ? "Active" : "Inactive";
         var selfTag = user.Id == currentAdminId ? " <-- You" : string.Empty;
-        var createdLocal = ConsoleFormat.FormatLocalDateTime(user.CreatedAtUtc);
-        Console.WriteLine($"{number}. {user.Name} | {user.Email} | {user.Role} | {status} | Joined: {createdLocal}{selfTag}");
+        var createdAtLocal = ConsoleFormat.FormatLocalDateTime(user.CreatedAtUtc);
+        Console.WriteLine($"{number}. {user.Name} | {user.Email} | {user.Role} | {activeStatus} | Joined: {createdAtLocal}{selfTag}");
     }
 }

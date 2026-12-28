@@ -234,16 +234,16 @@ public sealed class AiQuestionServiceTests
             ]
         };
 
-        var saved = await _service.SaveDraftsAsync(teacher.Id, request);
+        var savedQuestions = await _service.SaveDraftsAsync(teacher.Id, request);
 
-        Assert.Equal(2, saved.Count);
+        Assert.Equal(2, savedQuestions.Count);
         Assert.Equal(2, test.Questions.Count);
-        Assert.All(saved, q =>
+        Assert.All(savedQuestions, question =>
         {
-            Assert.True(q.IsAiGenerated);
-            Assert.Equal(2.5m, q.Points);
-            Assert.Equal(topic.Id, q.TopicId);
-            Assert.Single(q.Options, o => o.IsCorrect);
+            Assert.True(question.IsAiGenerated);
+            Assert.Equal(2.5m, question.Points);
+            Assert.Equal(topic.Id, question.TopicId);
+            Assert.Single(question.Options, option => option.IsCorrect);
         });
         Assert.Equal(AuditActions.AiQuestionsGenerated, _audit.Recorded.Single().Event.Action);
     }

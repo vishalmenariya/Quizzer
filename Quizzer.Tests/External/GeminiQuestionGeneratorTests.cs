@@ -38,7 +38,7 @@ public sealed class GeminiQuestionGeneratorTests
         var draft = Assert.Single(drafts);
         Assert.Equal("Which keyword prevents class inheritance in C#?", draft.QuestionText);
         Assert.Equal(4, draft.Options.Count);
-        Assert.Single(draft.Options, o => o.IsCorrect && o.Text == "sealed");
+        Assert.Single(draft.Options, option => option.IsCorrect && option.Text == "sealed");
 
         Assert.NotNull(handler.LastRequest);
         Assert.DoesNotContain("test-secret-key", handler.LastRequest.RequestUri?.ToString() ?? string.Empty);
@@ -78,8 +78,8 @@ public sealed class GeminiQuestionGeneratorTests
         var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(status, "{}"));
         var generator = CreateGenerator(handler);
 
-        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
-        Assert.Contains(expectedText, ex.Message, StringComparison.OrdinalIgnoreCase);
+        var exception = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains(expectedText, exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -89,8 +89,8 @@ public sealed class GeminiQuestionGeneratorTests
         var handler = new StubHttpMessageHandler((_, _) => CreateJsonResponse(HttpStatusCode.NotFound, errorBody));
         var generator = CreateGenerator(handler);
 
-        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
-        Assert.Contains("Model retired", ex.Message);
+        var exception = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("Model retired", exception.Message);
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public sealed class GeminiQuestionGeneratorTests
             throw new OperationCanceledException("Simulated timeout"));
         var generator = CreateGenerator(handler);
 
-        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
-        Assert.Contains("timed out", ex.Message, StringComparison.OrdinalIgnoreCase);
+        var exception = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("timed out", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public sealed class GeminiQuestionGeneratorTests
             throw new HttpRequestException("Host unreachable"));
         var generator = CreateGenerator(handler);
 
-        var ex = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
-        Assert.Contains("Could not reach Gemini API", ex.Message);
+        var exception = await Assert.ThrowsAsync<AiGenerationFailedException>(() => generator.GenerateAsync(SamplePrompt));
+        Assert.Contains("Could not reach Gemini API", exception.Message);
     }
 
     [Fact]
@@ -173,14 +173,14 @@ public sealed class GeminiQuestionGeneratorTests
 
     private static string WrapGeminiResponse(string modelText)
     {
-        var escaped = System.Text.Json.JsonSerializer.Serialize(modelText);
+        var escapedModelText = System.Text.Json.JsonSerializer.Serialize(modelText);
         return $$"""
         {
           "candidates": [
             {
               "content": {
                 "parts": [
-                  { "text": {{escaped}} }
+                  { "text": {{escapedModelText}} }
                 ]
               }
             }

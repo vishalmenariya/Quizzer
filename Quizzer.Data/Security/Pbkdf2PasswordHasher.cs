@@ -15,9 +15,9 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
         ArgumentException.ThrowIfNullOrWhiteSpace(plainTextPassword);
 
         var salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
-        var key = DeriveKey(plainTextPassword, salt);
+        var derivedKey = DeriveKey(plainTextPassword, salt);
 
-        return $"{Convert.ToBase64String(salt)}{Delimiter}{Convert.ToBase64String(key)}";
+        return $"{Convert.ToBase64String(salt)}{Delimiter}{Convert.ToBase64String(derivedKey)}";
     }
 
     public bool Verify(string plainTextPassword, string passwordHash)
@@ -25,16 +25,16 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
         if (string.IsNullOrWhiteSpace(plainTextPassword) || string.IsNullOrWhiteSpace(passwordHash))
             return false;
 
-        var parts = passwordHash.Split(Delimiter);
-        if (parts.Length != 2)
+        var hashParts = passwordHash.Split(Delimiter);
+        if (hashParts.Length != 2)
             return false;
 
         byte[] salt;
         byte[] storedKey;
         try
         {
-            salt = Convert.FromBase64String(parts[0]);
-            storedKey = Convert.FromBase64String(parts[1]);
+            salt = Convert.FromBase64String(hashParts[0]);
+            storedKey = Convert.FromBase64String(hashParts[1]);
         }
         catch (FormatException)
         {

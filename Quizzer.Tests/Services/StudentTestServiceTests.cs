@@ -112,22 +112,22 @@ public sealed class StudentTestServiceTests
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var test = await SeedTestWithQuestionsAsync(teacher);
-        var q1 = test.Questions.First(q => q.Points == 2m);
-        var q2 = test.Questions.First(q => q.Points == 3m);
+        var firstQuestion = test.Questions.First(question => question.Points == 2m);
+        var secondQuestion = test.Questions.First(question => question.Points == 3m);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q1.Id, q1.Options.First(o => o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q2.Id, q2.Options.First(o => !o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, secondQuestion.Id, secondQuestion.Options.First(option => !option.IsCorrect).Id));
 
-        // Change q2 answer to correct before submitting.
+        // Change secondQuestion answer to correct before submitting.
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q2.Id, q2.Options.First(o => o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, secondQuestion.Id, secondQuestion.Options.First(option => option.IsCorrect).Id));
 
         var summary = await _service.SubmitAttemptAsync(studentId: student.Id, attemptId: session.Attempt.Id);
 
@@ -142,8 +142,8 @@ public sealed class StudentTestServiceTests
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var test = await SeedTestWithQuestionsAsync(teacher);
-        var q1 = test.Questions.ElementAt(0);
-        var q2 = test.Questions.ElementAt(1);
+        var firstQuestion = test.Questions.ElementAt(0);
+        var secondQuestion = test.Questions.ElementAt(1);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
@@ -151,7 +151,7 @@ public sealed class StudentTestServiceTests
         await Assert.ThrowsAsync<InvalidOptionException>(() =>
             _service.SaveAnswerAsync(
                 student.Id,
-                new SaveAnswerRequest(session.Attempt.Id, q1.Id, q2.Options.First().Id)));
+                new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, secondQuestion.Options.First().Id)));
     }
 
     [Fact]
@@ -159,14 +159,14 @@ public sealed class StudentTestServiceTests
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var test = await SeedTestWithQuestionsAsync(teacher);
-        var q1 = test.Questions.First(q => q.Points == 2m);
-        var q2 = test.Questions.First(q => q.Points == 3m);
+        var firstQuestion = test.Questions.First(question => question.Points == 2m);
+        var secondQuestion = test.Questions.First(question => question.Points == 3m);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q1.Id, q1.Options.First(o => o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
 
         // Advance past the 30-minute duration deadline.
         _clock.AdvanceBy(TimeSpan.FromMinutes(35));
@@ -174,7 +174,7 @@ public sealed class StudentTestServiceTests
         await Assert.ThrowsAsync<AttemptExpiredException>(() =>
             _service.SaveAnswerAsync(
                 student.Id,
-                new SaveAnswerRequest(session.Attempt.Id, q2.Id, q2.Options.First(o => o.IsCorrect).Id)));
+                new SaveAnswerRequest(session.Attempt.Id, secondQuestion.Id, secondQuestion.Options.First(option => option.IsCorrect).Id)));
 
         Assert.Equal(AttemptStatus.AutoSubmitted, session.Attempt.Status);
         Assert.Equal(2m, session.Attempt.Score);
@@ -186,7 +186,7 @@ public sealed class StudentTestServiceTests
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var test = await SeedTestWithQuestionsAsync(teacher);
-        var q1 = test.Questions.First(q => q.Points == 2m);
+        var firstQuestion = test.Questions.First(question => question.Points == 2m);
 
         // Start 10 minutes before window end (EndTimeUtc = NowUtc + 2h).
         _clock.AdvanceBy(TimeSpan.FromMinutes(110));
@@ -195,15 +195,15 @@ public sealed class StudentTestServiceTests
 
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q1.Id, q1.Options.First(o => o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
 
         // Advance past window end even though DurationMinutes is 30.
         _clock.AdvanceBy(TimeSpan.FromMinutes(15));
-        var resumed = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
+        var resumedSession = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
 
-        Assert.Equal(AttemptStatus.AutoSubmitted, resumed.Attempt.Status);
-        Assert.Equal(2m, resumed.Attempt.Score);
-        Assert.Equal(NowUtc.AddHours(2), resumed.Attempt.SubmittedAtUtc);
+        Assert.Equal(AttemptStatus.AutoSubmitted, resumedSession.Attempt.Status);
+        Assert.Equal(2m, resumedSession.Attempt.Score);
+        Assert.Equal(NowUtc.AddHours(2), resumedSession.Attempt.SubmittedAtUtc);
     }
 
     [Fact]
@@ -255,15 +255,15 @@ public sealed class StudentTestServiceTests
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: liveTest.Id);
         _clock.AdvanceBy(TimeSpan.FromMinutes(35));
 
-        var listings = await _service.GetAvailableTestsAsync(student.Id);
+        var testListings = await _service.GetAvailableTestsAsync(student.Id);
 
-        Assert.DoesNotContain(listings, t => t.TestId == completedTest.Id);
-        Assert.Equal(2, listings.Count);
-        Assert.Equal(liveTest.Id, listings[0].TestId);
-        Assert.Equal(AttemptStatus.AutoSubmitted, listings[0].AttemptStatus);
+        Assert.DoesNotContain(testListings, listing => listing.TestId == completedTest.Id);
+        Assert.Equal(2, testListings.Count);
+        Assert.Equal(liveTest.Id, testListings[0].TestId);
+        Assert.Equal(AttemptStatus.AutoSubmitted, testListings[0].AttemptStatus);
         Assert.Equal(AttemptStatus.AutoSubmitted, session.Attempt.Status);
-        Assert.Equal(scheduledTest.Id, listings[1].TestId);
-        Assert.Null(listings[1].AttemptStatus);
+        Assert.Equal(scheduledTest.Id, testListings[1].TestId);
+        Assert.Null(testListings[1].AttemptStatus);
     }
 
     [Fact]
@@ -281,18 +281,18 @@ public sealed class StudentTestServiceTests
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var test = await SeedTestWithQuestionsAsync(teacher);
-        var q1 = test.Questions.First(q => q.Points == 2m);
+        var firstQuestion = test.Questions.First(question => question.Points == 2m);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
         await _service.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, q1.Id, q1.Options.First(o => o.IsCorrect).Id));
+            new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(40));
-        var summaries = await _service.GetStudentAttemptsAsync(student.Id);
+        var attemptSummaries = await _service.GetStudentAttemptsAsync(student.Id);
 
-        var summary = Assert.Single(summaries);
+        var summary = Assert.Single(attemptSummaries);
         Assert.Equal(AttemptStatus.AutoSubmitted, summary.Status);
         Assert.Equal(2m, summary.Score);
         Assert.Equal(5m, summary.TotalPoints);
@@ -308,11 +308,11 @@ public sealed class StudentTestServiceTests
         await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(31));
-        var firstPass = await _service.AutoSubmitExpiredAttemptsAsync(student.Id);
-        var secondPass = await _service.AutoSubmitExpiredAttemptsAsync(student.Id);
+        var firstPassCount = await _service.AutoSubmitExpiredAttemptsAsync(student.Id);
+        var secondPassCount = await _service.AutoSubmitExpiredAttemptsAsync(student.Id);
 
-        Assert.Equal(1, firstPass);
-        Assert.Equal(0, secondPass);
+        Assert.Equal(1, firstPassCount);
+        Assert.Equal(0, secondPassCount);
     }
 
     private async Task<(User Teacher, User Student)> SeedTeacherAndStudentAsync()

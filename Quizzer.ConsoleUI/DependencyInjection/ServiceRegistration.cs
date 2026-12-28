@@ -113,30 +113,30 @@ public static class ServiceRegistration
 
     private static GeminiOptions BuildGeminiOptions(IConfiguration configuration)
     {
-        var section = configuration.GetSection(GeminiOptions.SectionName);
+        var geminiSection = configuration.GetSection(GeminiOptions.SectionName);
 
         return new GeminiOptions
         {
-            ApiKey = ResolveGeminiApiKey(section),
-            Model = section["Model"]?.Trim() ?? GeminiOptions.DefaultModel,
-            BaseUrl = section["BaseUrl"]?.Trim() ?? GeminiOptions.DefaultBaseUrl,
-            TimeoutSeconds = ParseTimeoutSeconds(section)
+            ApiKey = ResolveGeminiApiKey(geminiSection),
+            Model = geminiSection["Model"]?.Trim() ?? GeminiOptions.DefaultModel,
+            BaseUrl = geminiSection["BaseUrl"]?.Trim() ?? GeminiOptions.DefaultBaseUrl,
+            TimeoutSeconds = ParseTimeoutSeconds(geminiSection)
         };
     }
 
-    private static string ResolveGeminiApiKey(IConfigurationSection section)
+    private static string ResolveGeminiApiKey(IConfigurationSection geminiSection)
     {
         var envApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
         return !string.IsNullOrWhiteSpace(envApiKey)
             ? envApiKey.Trim()
-            : (section["ApiKey"] ?? string.Empty).Trim();
+            : (geminiSection["ApiKey"] ?? string.Empty).Trim();
     }
 
-    private static int ParseTimeoutSeconds(IConfigurationSection section)
+    private static int ParseTimeoutSeconds(IConfigurationSection geminiSection)
     {
-        var timeoutRaw = section["TimeoutSeconds"];
-        return int.TryParse(timeoutRaw, out var parsed) && parsed > 0
-            ? parsed
+        var configuredTimeout = geminiSection["TimeoutSeconds"];
+        return int.TryParse(configuredTimeout, out var parsedTimeoutSeconds) && parsedTimeoutSeconds > 0
+            ? parsedTimeoutSeconds
             : GeminiOptions.DefaultTimeoutSeconds;
     }
 }

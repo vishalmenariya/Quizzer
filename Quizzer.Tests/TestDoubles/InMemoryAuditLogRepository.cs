@@ -22,7 +22,7 @@ public sealed class InMemoryAuditLogRepository : IAuditLogRepository
 
     public Task<IReadOnlyList<AuditLog>> GetRecentAsync(int count)
     {
-        return HydrateAndTakeAsync(_logs.OrderByDescending(l => l.TimestampUtc).Take(count));
+        return HydrateAndTakeAsync(_logs.OrderByDescending(log => log.TimestampUtc).Take(count));
     }
 
     public Task<IReadOnlyList<AuditLog>> QueryAsync(AuditLogFilter filter)
@@ -32,32 +32,32 @@ public sealed class InMemoryAuditLogRepository : IAuditLogRepository
         IEnumerable<AuditLog> query = _logs;
 
         if (filter.ActorId.HasValue)
-            query = query.Where(l => l.ActorId == filter.ActorId.Value);
+            query = query.Where(log => log.ActorId == filter.ActorId.Value);
 
         if (!string.IsNullOrWhiteSpace(filter.Action))
-            query = query.Where(l => string.Equals(l.Action, filter.Action.Trim(), StringComparison.OrdinalIgnoreCase));
+            query = query.Where(log => string.Equals(log.Action, filter.Action.Trim(), StringComparison.OrdinalIgnoreCase));
 
         if (!string.IsNullOrWhiteSpace(filter.EntityType))
-            query = query.Where(l => string.Equals(l.EntityType, filter.EntityType.Trim(), StringComparison.OrdinalIgnoreCase));
+            query = query.Where(log => string.Equals(log.EntityType, filter.EntityType.Trim(), StringComparison.OrdinalIgnoreCase));
 
         if (filter.FromUtc.HasValue)
-            query = query.Where(l => l.TimestampUtc >= filter.FromUtc.Value);
+            query = query.Where(log => log.TimestampUtc >= filter.FromUtc.Value);
 
         if (filter.ToUtc.HasValue)
-            query = query.Where(l => l.TimestampUtc <= filter.ToUtc.Value);
+            query = query.Where(log => log.TimestampUtc <= filter.ToUtc.Value);
 
-        return HydrateAndTakeAsync(query.OrderByDescending(l => l.TimestampUtc).Take(filter.Limit));
+        return HydrateAndTakeAsync(query.OrderByDescending(log => log.TimestampUtc).Take(filter.Limit));
     }
 
     private async Task<IReadOnlyList<AuditLog>> HydrateAndTakeAsync(IEnumerable<AuditLog> logs)
     {
-        var list = logs.ToList();
+        var hydratedLogs = logs.ToList();
         await NavigationHydrator.SetAsync(
-            list,
+            hydratedLogs,
             nameof(AuditLog.Actor),
-            l => l.ActorId,
+            log => log.ActorId,
             id => _users.FindByIdAsync(id));
 
-        return list;
+        return hydratedLogs;
     }
 }

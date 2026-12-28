@@ -31,15 +31,15 @@ public sealed class AdminOversightService : IAdminOversightService
         var now = _clock.UtcNow;
 
         return tests
-            .Select(t => new AdminTestListingItem(
-                t.Id,
-                t.Title,
-                t.CreatedByTeacher?.Name ?? "Unknown Teacher",
-                t.GetStatus(now),
-                t.IsArchived,
-                t.Schedule.StartTimeUtc,
-                t.Schedule.EndTimeUtc,
-                t.Questions.Count))
+            .Select(test => new AdminTestListingItem(
+                test.Id,
+                test.Title,
+                test.CreatedByTeacher?.Name ?? "Unknown Teacher",
+                test.GetStatus(now),
+                test.IsArchived,
+                test.Schedule.StartTimeUtc,
+                test.Schedule.EndTimeUtc,
+                test.Questions.Count))
             .ToList();
     }
 

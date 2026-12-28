@@ -78,19 +78,19 @@ public sealed class TeacherAiQuestionsMenu
             Drafts = selectedDrafts
         };
 
-        var saved = await _aiService.SaveDraftsAsync(teacher.Id, saveRequest);
-        ConsoleOutput.PrintSuccess($"Saved {saved.Count} AI-generated question(s) to '{test.Title}'.");
+        var savedQuestions = await _aiService.SaveDraftsAsync(teacher.Id, saveRequest);
+        ConsoleOutput.PrintSuccess($"Saved {savedQuestions.Count} AI-generated question(s) to '{test.Title}'.");
     }
 
     private async Task<Test?> SelectEditableTestAsync(User teacher)
     {
         var allTests = await _testService.GetAllTestsByTeacherAsync(teacher.Id);
         var now = _clock.UtcNow;
-        var editable = allTests
-            .Where(t => !t.IsArchived && !t.Schedule.HasStarted(now))
+        var editableTests = allTests
+            .Where(test => !test.IsArchived && !test.Schedule.HasStarted(now))
             .ToList();
 
-        if (editable.Count == 0)
+        if (editableTests.Count == 0)
         {
             ConsoleOutput.PrintInfo("You have no upcoming, non-archived tests available for new questions.");
             return null;
@@ -98,10 +98,10 @@ public sealed class TeacherAiQuestionsMenu
 
         Console.WriteLine("Upcoming Tests:");
         return ConsolePrompt.SelectOrCancel(
-            editable,
+            editableTests,
             "Test",
-            (t, n) => Console.WriteLine(
-                $"{n}. {t.Title} | Starts: {ConsoleFormat.FormatLocalDateTime(t.Schedule.StartTimeUtc)} | {t.Questions.Count} Qs"));
+            (test, rowNumber) => Console.WriteLine(
+                $"{rowNumber}. {test.Title} | Starts: {ConsoleFormat.FormatLocalDateTime(test.Schedule.StartTimeUtc)} | {test.Questions.Count} Qs"));
     }
 
     private async Task<Topic?> SelectTopicAsync()
@@ -117,7 +117,7 @@ public sealed class TeacherAiQuestionsMenu
         return ConsolePrompt.SelectOrCancel(
             topics,
             "Topic",
-            (t, n) => Console.WriteLine($"{n}. {t.Name}"));
+            (topic, rowNumber) => Console.WriteLine($"{rowNumber}. {topic.Name}"));
     }
 
     private static QuestionDifficulty ReadDifficulty()
@@ -135,11 +135,11 @@ public sealed class TeacherAiQuestionsMenu
     {
         while (true)
         {
-            var raw = ConsoleInput.ReadOptionalTrimmed(
+            var focusArea = ConsoleInput.ReadOptionalTrimmed(
                 $"Focus area / subtopics (optional, Enter to skip, max {GenerateQuestionsRequest.MaxFocusAreaLength} chars)");
 
-            if (raw is null || raw.Length <= GenerateQuestionsRequest.MaxFocusAreaLength)
-                return raw;
+            if (focusArea is null || focusArea.Length <= GenerateQuestionsRequest.MaxFocusAreaLength)
+                return focusArea;
 
             ConsoleOutput.PrintError(
                 $"Focus area cannot exceed {GenerateQuestionsRequest.MaxFocusAreaLength} characters.");
@@ -156,10 +156,10 @@ public sealed class TeacherAiQuestionsMenu
         {
             var draft = drafts[i];
             Console.WriteLine($"{i + 1}. [AI] {draft.QuestionText}");
-            foreach (var opt in draft.Options)
+            foreach (var option in draft.Options)
             {
-                var marker = opt.IsCorrect ? "[*]" : "[ ]";
-                Console.WriteLine($"   {marker} {opt.Text}");
+                var correctMarker = option.IsCorrect ? "[*]" : "[ ]";
+                Console.WriteLine($"   {correctMarker} {option.Text}");
             }
         }
     }
@@ -187,30 +187,30 @@ public sealed class TeacherAiQuestionsMenu
     {
         while (true)
         {
-            var raw = ConsoleInput.ReadRequired($"Draft numbers to save (e.g. 1, 3; range 1-{drafts.Count})");
-            if (TryParseDraftIndices(raw, drafts.Count, out var indices))
-                return indices.Select(i => drafts[i]).ToList();
+            var selectionInput = ConsoleInput.ReadRequired($"Draft numbers to save (e.g. 1, 3; range 1-{drafts.Count})");
+            if (TryParseDraftIndices(selectionInput, drafts.Count, out var indices))
+                return indices.Select(index => drafts[index]).ToList();
 
             ConsoleOutput.PrintError($"Enter valid whole numbers between 1 and {drafts.Count}, separated by commas.");
         }
     }
 
-    private static bool TryParseDraftIndices(string raw, int maxCount, out SortedSet<int> indices)
+    private static bool TryParseDraftIndices(string rawInput, int maxCount, out SortedSet<int> indices)
     {
         indices = new SortedSet<int>();
-        var tokens = raw.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tokens = rawInput.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (tokens.Length == 0)
             return false;
 
         foreach (var token in tokens)
         {
-            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)
-                || num < 1 || num > maxCount)
+            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var draftNumber)
+                || draftNumber < 1 || draftNumber > maxCount)
             {
                 return false;
             }
 
-            indices.Add(num - 1);
+            indices.Add(draftNumber - 1);
         }
 
         return true;

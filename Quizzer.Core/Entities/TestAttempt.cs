@@ -57,24 +57,24 @@ public sealed class TestAttempt
         EnsureInProgress();
         Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
-        var existing = _answers.FirstOrDefault(a => a.QuestionId == questionId);
-        if (existing is null)
+        var existingAnswer = _answers.FirstOrDefault(answer => answer.QuestionId == questionId);
+        if (existingAnswer is null)
         {
-            var target = new AnswerTarget(Id, questionId);
-            var created = selectedOptionId.HasValue
-                ? StudentAnswer.RecordSelection(target, selectedOptionId.Value, answeredAtUtc)
-                : StudentAnswer.RecordSkipped(target, answeredAtUtc);
+            var answerTarget = new AnswerTarget(Id, questionId);
+            var newAnswer = selectedOptionId.HasValue
+                ? StudentAnswer.RecordSelection(answerTarget, selectedOptionId.Value, answeredAtUtc)
+                : StudentAnswer.RecordSkipped(answerTarget, answeredAtUtc);
 
-            _answers.Add(created);
-            return created;
+            _answers.Add(newAnswer);
+            return newAnswer;
         }
 
         if (selectedOptionId.HasValue)
-            existing.ChangeSelection(selectedOptionId.Value, answeredAtUtc);
+            existingAnswer.ChangeSelection(selectedOptionId.Value, answeredAtUtc);
         else
-            existing.ClearSelection(answeredAtUtc);
+            existingAnswer.ClearSelection(answeredAtUtc);
 
-        return existing;
+        return existingAnswer;
     }
 
     public void SubmitManually(decimal finalScore, DateTime submittedAtUtc)

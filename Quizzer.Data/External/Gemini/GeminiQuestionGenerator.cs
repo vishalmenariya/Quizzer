@@ -44,11 +44,11 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         EnsureConfigured();
 
         var endpoint = BuildEndpointUri();
-        var payload = BuildRequestJson(prompt);
+        var requestJson = BuildRequestJson(prompt);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            Content = new StringContent(requestJson, Encoding.UTF8, "application/json")
         };
         request.Headers.Add("x-goog-api-key", _options.ApiKey);
 
@@ -100,15 +100,15 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
 
     private static string BuildRequestJson(AiPromptSpec prompt)
     {
-        var focusLine = prompt.FocusArea is not null
+        var focusInstruction = prompt.FocusArea is not null
             ? $" Focus specifically on: {prompt.FocusArea}."
             : string.Empty;
 
         var userPrompt =
             $"Generate {prompt.Count} {prompt.Difficulty} difficulty multiple-choice questions " +
-            $"on the topic \"{prompt.TopicName}\".{focusLine}";
+            $"on the topic \"{prompt.TopicName}\".{focusInstruction}";
 
-        var body = new
+        var requestBody = new
         {
             systemInstruction = new
             {
@@ -130,7 +130,7 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
             }
         };
 
-        return JsonSerializer.Serialize(body);
+        return JsonSerializer.Serialize(requestBody);
     }
 
     private static object BuildResponseSchema() => new
@@ -171,25 +171,25 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
 
     private void EnsureSuccessStatus(HttpStatusCode statusCode, string responseBody)
     {
-        var code = (int)statusCode;
-        if (code is >= 200 and <= 299)
+        var statusCodeValue = (int)statusCode;
+        if (statusCodeValue is >= 200 and <= 299)
             return;
 
-        var detail = ExtractErrorMessage(responseBody);
-        var suffix = detail is null ? string.Empty : $" Details: {detail}";
+        var errorDetail = ExtractErrorMessage(responseBody);
+        var errorDetailSuffix = errorDetail is null ? string.Empty : $" Details: {errorDetail}";
 
-        var message = statusCode switch
+        var errorMessage = statusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                $"Gemini rejected the API key. Verify GEMINI_API_KEY and API permissions.{suffix}",
+                $"Gemini rejected the API key. Verify GEMINI_API_KEY and API permissions.{errorDetailSuffix}",
             HttpStatusCode.NotFound =>
-                $"Gemini model '{_options.Model}' was not found. Update Gemini:Model in appsettings.json.{suffix}",
+                $"Gemini model '{_options.Model}' was not found. Update Gemini:Model in appsettings.json.{errorDetailSuffix}",
             HttpStatusCode.TooManyRequests =>
-                $"Gemini rate limit or quota exceeded. Wait a moment and try again.{suffix}",
-            _ => $"Gemini API returned HTTP {code} ({statusCode}).{suffix}"
+                $"Gemini rate limit or quota exceeded. Wait a moment and try again.{errorDetailSuffix}",
+            _ => $"Gemini API returned HTTP {statusCodeValue} ({statusCode}).{errorDetailSuffix}"
         };
 
-        throw new AiGenerationFailedException(message);
+        throw new AiGenerationFailedException(errorMessage);
     }
 
     private static string? ExtractErrorMessage(string responseBody)
@@ -197,18 +197,22 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         if (string.IsNullOrWhiteSpace(responseBody))
             return null;
 
-        var trimmed = responseBody.Trim();
-        if (trimmed == "{}")
+        var trimmedBody = responseBody.Trim();
+        if (trimmedBody == "{}")
             return null;
 
         try
         {
-            using var doc = JsonDocument.Parse(trimmed);
-            if (doc.RootElement.TryGetProperty("error", out var errorObj)
-                && errorObj.TryGetProperty("message", out var messageProp)
-                && messageProp.ValueKind == JsonValueKind.String)
+            using var errorDocument = JsonDocument.Parse(trimmedBody);
+            if (errorDocument.RootElement.ValueKind == JsonValueKind.Object
+                && errorDocument.RootElement.TryGetProperty("error", out var errorElement)
+                && errorElement.ValueKind == JsonValueKind.Object
+                && errorElement.TryGetProperty("message", out var messageProperty)
+                && messageProperty.ValueKind == JsonValueKind.String)
             {
-                return Truncate(messageProp.GetString()!.Trim(), MaxErrorDetailLength);
+                var extractedMessage = messageProperty.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(extractedMessage))
+                    return Truncate(extractedMessage, MaxErrorDetailLength);
             }
         }
         catch (JsonException)
@@ -216,11 +220,11 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
             // Non-JSON error body; fall through to raw preview.
         }
 
-        return Truncate(trimmed, MaxErrorDetailLength);
+        return Truncate(trimmedBody, MaxErrorDetailLength);
     }
 
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : $"{value[..maxLength]}...";
+    private static string Truncate(string text, int maxLength) =>
+        text.Length <= maxLength ? text : $"{text[..maxLength]}...";
 
     private static IReadOnlyList<GeneratedQuestionDraft> ParseDraftsFromResponse(string responseBody)
     {
@@ -228,29 +232,31 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
             responseBody,
             "Gemini returned a response that could not be parsed.");
 
-        var text = envelope?.Candidates?
+        var responseText = envelope?.Candidates?
             .FirstOrDefault()?
             .Content?
             .Parts?
             .FirstOrDefault()?
             .Text;
 
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(responseText))
             throw new AiGenerationFailedException("Gemini returned an empty or blocked response.");
 
-        var json = StripCodeFences(text);
-        var payload = DeserializeOrThrow<GeneratedBatchPayload>(
-            json,
+        var questionJson = StripCodeFences(responseText);
+        var generatedBatch = DeserializeOrThrow<GeneratedBatchPayload>(
+            questionJson,
             "Gemini did not return valid question JSON.");
 
-        if (payload?.Questions is null || payload.Questions.Count == 0)
+        if (generatedBatch?.Questions is null || generatedBatch.Questions.Count == 0)
             throw new AiGenerationFailedException("Gemini returned zero questions.");
 
-        return payload.Questions
-            .Select(q => new GeneratedQuestionDraft(
-                q?.QuestionText ?? string.Empty,
-                (q?.Options ?? new List<RawOption>())
-                    .Select(o => new GeneratedOptionDraft(o?.Text ?? string.Empty, o?.IsCorrect ?? false))
+        return generatedBatch.Questions
+            .Select(rawQuestion => new GeneratedQuestionDraft(
+                rawQuestion?.QuestionText ?? string.Empty,
+                (rawQuestion?.Options ?? new List<RawOption>())
+                    .Select(rawOption => new GeneratedOptionDraft(
+                        rawOption?.Text ?? string.Empty,
+                        rawOption?.IsCorrect ?? false))
                     .ToList()))
             .ToList();
     }
@@ -267,20 +273,20 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         }
     }
 
-    private static string StripCodeFences(string raw)
+    private static string StripCodeFences(string modelText)
     {
-        var trimmed = raw.Trim();
-        if (!trimmed.StartsWith("```", StringComparison.Ordinal))
-            return trimmed;
+        var cleanedText = modelText.Trim();
+        if (!cleanedText.StartsWith("```", StringComparison.Ordinal))
+            return cleanedText;
 
-        var firstNewline = trimmed.IndexOf('\n');
-        if (firstNewline >= 0)
-            trimmed = trimmed[(firstNewline + 1)..];
+        var firstNewlineIndex = cleanedText.IndexOf('\n');
+        if (firstNewlineIndex >= 0)
+            cleanedText = cleanedText[(firstNewlineIndex + 1)..];
 
-        if (trimmed.EndsWith("```", StringComparison.Ordinal))
-            trimmed = trimmed[..^3];
+        if (cleanedText.EndsWith("```", StringComparison.Ordinal))
+            cleanedText = cleanedText[..^3];
 
-        return trimmed.Trim();
+        return cleanedText.Trim();
     }
 
     private sealed class GeminiEnvelope

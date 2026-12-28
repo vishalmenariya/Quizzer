@@ -18,36 +18,36 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
     }
 
     public Task<TestAttempt?> FindByIdWithAnswersAsync(Guid id) =>
-        Task.FromResult(_attempts.FirstOrDefault(a => a.Id == id));
+        Task.FromResult(_attempts.FirstOrDefault(attempt => attempt.Id == id));
 
     public Task<TestAttempt?> FindByTestAndStudentAsync(Guid testId, Guid studentId) =>
-        Task.FromResult(_attempts.FirstOrDefault(a => a.TestId == testId && a.StudentId == studentId));
+        Task.FromResult(_attempts.FirstOrDefault(attempt => attempt.TestId == testId && attempt.StudentId == studentId));
 
     public async Task<IReadOnlyList<TestAttempt>> GetByStudentIdAsync(Guid studentId)
     {
-        var results = _attempts.Where(a => a.StudentId == studentId).ToList();
+        var matchingAttempts = _attempts.Where(attempt => attempt.StudentId == studentId).ToList();
         await NavigationHydrator.SetAsync(
-            results,
+            matchingAttempts,
             nameof(TestAttempt.Test),
-            a => (Guid?)a.TestId,
+            attempt => (Guid?)attempt.TestId,
             id => _tests.FindByIdWithDetailsAsync(id));
 
-        return results;
+        return matchingAttempts;
     }
 
     public async Task<IReadOnlyList<TestAttempt>> GetByTestIdAsync(Guid testId)
     {
-        var results = _attempts.Where(a => a.TestId == testId).ToList();
+        var matchingAttempts = _attempts.Where(attempt => attempt.TestId == testId).ToList();
         if (_users is not null)
         {
             await NavigationHydrator.SetAsync(
-                results,
+                matchingAttempts,
                 nameof(TestAttempt.Student),
-                a => (Guid?)a.StudentId,
+                attempt => (Guid?)attempt.StudentId,
                 id => _users.FindByIdAsync(id));
         }
 
-        return results;
+        return matchingAttempts;
     }
 
     public Task AddAsync(TestAttempt attempt)

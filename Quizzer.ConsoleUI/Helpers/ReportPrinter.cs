@@ -4,6 +4,8 @@ namespace Quizzer.ConsoleUI.Helpers;
 
 public static class ReportPrinter
 {
+    private const int MaxQuestionPreviewLength = 65;
+
     public static void PrintReport(TeacherTestReport report)
     {
         ConsoleOutput.PrintHeader($"REPORT - {report.TestTitle} ({report.Status})");
@@ -17,9 +19,9 @@ public static class ReportPrinter
             return;
         }
 
-        var stats = report.ScoreStats;
+        var scoreStats = report.ScoreStats;
         Console.WriteLine(
-            $"Scores: Avg {stats.AverageScore:0.##}/{report.TotalPoints:0.##} ({stats.AveragePercentage:0.##}%) | High {stats.HighestScore:0.##} | Low {stats.LowestScore:0.##} | Avg Time {ConsoleFormat.FormatDuration(stats.AverageTimeTaken)}");
+            $"Scores: Avg {scoreStats.AverageScore:0.##}/{report.TotalPoints:0.##} ({scoreStats.AveragePercentage:0.##}%) | High {scoreStats.HighestScore:0.##} | Low {scoreStats.LowestScore:0.##} | Avg Time {ConsoleFormat.FormatDuration(scoreStats.AverageTimeTaken)}");
 
         PrintTopicAccuracies(report.TopicAccuracies);
         PrintQuestionAccuracies(report.QuestionAccuracies);
@@ -40,10 +42,10 @@ public static class ReportPrinter
         ConsoleOutput.PrintHeader("QUESTION ACCURACY (Hardest First)");
         for (var i = 0; i < questions.Count; i++)
         {
-            var q = questions[i];
-            var preview = ConsoleFormat.Truncate(q.QuestionText, 65);
+            var question = questions[i];
+            var questionPreview = ConsoleFormat.Truncate(question.QuestionText, MaxQuestionPreviewLength);
             Console.WriteLine(
-                $"{i + 1}. [{q.AccuracyPercentage:0.##}%] ({q.TopicName}) {q.CorrectCount}/{q.TotalResponses} right, {q.SkippedCount} skipped — {preview}");
+                $"{i + 1}. [{question.AccuracyPercentage:0.##}%] ({question.TopicName}) {question.CorrectCount}/{question.TotalResponses} right, {question.SkippedCount} skipped — {questionPreview}");
         }
     }
 
@@ -58,11 +60,11 @@ public static class ReportPrinter
 
         foreach (var entry in leaderboard.Entries)
         {
-            var marker = currentStudentId.HasValue && entry.StudentId == currentStudentId.Value
+            var currentUserMarker = currentStudentId.HasValue && entry.StudentId == currentStudentId.Value
                 ? " <-- You"
                 : string.Empty;
             Console.WriteLine(
-                $"#{entry.Rank} | {entry.StudentName} | {entry.Score:0.##}/{entry.TotalPoints:0.##} ({entry.Percentage:0.##}%) | {ConsoleFormat.FormatDuration(entry.TimeTaken)} | {entry.Status}{marker}");
+                $"#{entry.Rank} | {entry.StudentName} | {entry.Score:0.##}/{entry.TotalPoints:0.##} ({entry.Percentage:0.##}%) | {ConsoleFormat.FormatDuration(entry.TimeTaken)} | {entry.Status}{currentUserMarker}");
         }
     }
 }

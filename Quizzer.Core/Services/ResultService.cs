@@ -64,12 +64,12 @@ public sealed class ResultService : IResultService
         var now = _clock.UtcNow;
         await _autoSubmitter.SyncExpiredForStudentAsync(attempts);
 
-        var attemptsByTest = attempts.ToDictionary(a => a.TestId);
+        var attemptByTestId = attempts.ToDictionary(attempt => attempt.TestId);
 
         return tests
-            .Where(t => t.Schedule.HasEnded(now))
-            .OrderByDescending(t => t.Schedule.EndTimeUtc)
-            .Select(t => MapCompletedTestItem(t, attemptsByTest.GetValueOrDefault(t.Id)))
+            .Where(test => test.Schedule.HasEnded(now))
+            .OrderByDescending(test => test.Schedule.EndTimeUtc)
+            .Select(test => MapCompletedTestItem(test, attemptByTestId.GetValueOrDefault(test.Id)))
             .ToList();
     }
 
@@ -99,19 +99,19 @@ public sealed class ResultService : IResultService
         test.EnsureCanViewDetails(actor);
 
         var attempts = await LoadAndSyncTestAttemptsAsync(test);
-        var finalized = attempts.Where(a => a.Status != AttemptStatus.InProgress).ToList();
+        var finalizedAttempts = attempts.Where(attempt => attempt.Status != AttemptStatus.InProgress).ToList();
         var totalPoints = test.GetTotalPoints();
 
         var counts = new TestAttemptCounts(
             attempts.Count,
-            attempts.Count(a => a.Status == AttemptStatus.Submitted),
-            attempts.Count(a => a.Status == AttemptStatus.AutoSubmitted),
-            attempts.Count(a => a.Status == AttemptStatus.InProgress));
+            attempts.Count(attempt => attempt.Status == AttemptStatus.Submitted),
+            attempts.Count(attempt => attempt.Status == AttemptStatus.AutoSubmitted),
+            attempts.Count(attempt => attempt.Status == AttemptStatus.InProgress));
 
-        var scoreStats = ResultAnalytics.BuildScoreStats(finalized, totalPoints);
-        var questionStats = ResultAnalytics.AggregateQuestionStats(test, finalized);
-        var topicAccuracies = ResultAnalytics.BuildTopicAccuracies(test, questionStats, finalized.Count);
-        var questionAccuracies = ResultAnalytics.BuildQuestionAccuracies(test, questionStats, finalized.Count);
+        var scoreStats = ResultAnalytics.BuildScoreStats(finalizedAttempts, totalPoints);
+        var questionTallies = ResultAnalytics.AggregateQuestionStats(test, finalizedAttempts);
+        var topicAccuracies = ResultAnalytics.BuildTopicAccuracies(test, questionTallies, finalizedAttempts.Count);
+        var questionAccuracies = ResultAnalytics.BuildQuestionAccuracies(test, questionTallies, finalizedAttempts.Count);
 
         return new TeacherTestReport(
             test.Id,
@@ -130,10 +130,10 @@ public sealed class ResultService : IResultService
         if (attempt.Status != AttemptStatus.InProgress)
             return;
 
-        var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
-        if (_clock.UtcNow > deadline)
+        var effectiveDeadlineUtc = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
+        if (_clock.UtcNow > effectiveDeadlineUtc)
         {
-            await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
+            await _autoSubmitter.AutoSubmitAsync(attempt, test, effectiveDeadlineUtc);
             return;
         }
 
@@ -150,7 +150,7 @@ public sealed class ResultService : IResultService
 
     private static CompletedTestListingItem MapCompletedTestItem(Test test, TestAttempt? attempt)
     {
-        var score = attempt is not null && attempt.Status != AttemptStatus.InProgress
+        var studentScore = attempt is not null && attempt.Status != AttemptStatus.InProgress
             ? attempt.Score
             : (decimal?)null;
 
@@ -161,6 +161,6 @@ public sealed class ResultService : IResultService
             test.Questions.Count,
             test.GetTotalPoints(),
             attempt?.Status,
-            score);
+            studentScore);
     }
 }

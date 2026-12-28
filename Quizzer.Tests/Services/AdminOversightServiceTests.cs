@@ -32,22 +32,22 @@ public sealed class AdminOversightServiceTests
         var teacher1 = await TestDataFactory.SeedUserAsync(_users, "Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var teacher2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Teacher, _clock.UtcNow);
 
-        var t1 = TestDataFactory.CreateScheduledTest(teacher1.Id, "C# Test", NowUtc);
-        var t2 = TestDataFactory.CreateScheduledTest(
+        var csharpTest = TestDataFactory.CreateScheduledTest(teacher1.Id, "C# Test", NowUtc);
+        var sqlTest = TestDataFactory.CreateScheduledTest(
             teacher2.Id,
             "SQL Test",
             NowUtc,
             schedule: TestDataFactory.CreateFutureSchedule(NowUtc, startInHours: 3));
-        t2.Archive(teacher2, NowUtc);
+        sqlTest.Archive(teacher2, NowUtc);
 
-        await _tests.AddAsync(t1);
-        await _tests.AddAsync(t2);
+        await _tests.AddAsync(csharpTest);
+        await _tests.AddAsync(sqlTest);
 
         var results = await _service.GetAllTestsAsync(admin.Id);
 
         Assert.Equal(2, results.Count);
-        Assert.Contains(results, r => r.Title == "C# Test" && r.TeacherName == "Alice" && !r.IsArchived);
-        Assert.Contains(results, r => r.Title == "SQL Test" && r.TeacherName == "Bob" && r.IsArchived);
+        Assert.Contains(results, testListing => testListing.Title == "C# Test" && testListing.TeacherName == "Alice" && !testListing.IsArchived);
+        Assert.Contains(results, testListing => testListing.Title == "SQL Test" && testListing.TeacherName == "Bob" && testListing.IsArchived);
     }
 
     [Fact]
