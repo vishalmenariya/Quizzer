@@ -38,7 +38,7 @@ public sealed class Test
         CreatedAtUtc = createdAtUtc;
     }
 
-    // Queries
+
     public TestStatus GetStatus(DateTime currentUtc) => Schedule.DetermineStatusAt(currentUtc);
 
     public decimal GetTotalPoints() => _questions.Sum(question => question.Points);
@@ -67,7 +67,7 @@ public sealed class Test
         return totalScore;
     }
 
-    // Preconditions
+
     public void EnsureCanViewDetails(User actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -130,7 +130,7 @@ public sealed class Test
             throw new TestAlreadyStartedException(Id);
     }
 
-    // Mutations
+
     public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(newMetadata);

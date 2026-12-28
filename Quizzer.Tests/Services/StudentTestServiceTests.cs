@@ -124,7 +124,6 @@ public sealed class StudentTestServiceTests
             student.Id,
             new SaveAnswerRequest(session.Attempt.Id, secondQuestion.Id, secondQuestion.Options.First(option => !option.IsCorrect).Id));
 
-        // Change secondQuestion answer to correct before submitting.
         await _service.SaveAnswerAsync(
             student.Id,
             new SaveAnswerRequest(session.Attempt.Id, secondQuestion.Id, secondQuestion.Options.First(option => option.IsCorrect).Id));
@@ -168,7 +167,6 @@ public sealed class StudentTestServiceTests
             student.Id,
             new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
 
-        // Advance past the 30-minute duration deadline.
         _clock.AdvanceBy(TimeSpan.FromMinutes(35));
 
         await Assert.ThrowsAsync<AttemptExpiredException>(() =>
@@ -188,7 +186,6 @@ public sealed class StudentTestServiceTests
         var test = await SeedTestWithQuestionsAsync(teacher);
         var firstQuestion = test.Questions.First(question => question.Points == 2m);
 
-        // Start 10 minutes before window end (EndTimeUtc = NowUtc + 2h).
         _clock.AdvanceBy(TimeSpan.FromMinutes(110));
         var session = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
         Assert.Equal(NowUtc.AddHours(2), session.EffectiveDeadlineUtc);
@@ -197,7 +194,6 @@ public sealed class StudentTestServiceTests
             student.Id,
             new SaveAnswerRequest(session.Attempt.Id, firstQuestion.Id, firstQuestion.Options.First(option => option.IsCorrect).Id));
 
-        // Advance past window end even though DurationMinutes is 30.
         _clock.AdvanceBy(TimeSpan.FromMinutes(15));
         var resumedSession = await _service.StartOrResumeAttemptAsync(studentId: student.Id, testId: test.Id);
 

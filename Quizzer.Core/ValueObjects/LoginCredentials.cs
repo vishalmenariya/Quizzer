@@ -11,7 +11,6 @@ public sealed record LoginCredentials
     {
         Email = InputValidator.ValidateAndNormalizeEmail(email);
 
-        // Only check non-empty on login so password-policy changes never lock out existing users.
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         Password = password;
     }

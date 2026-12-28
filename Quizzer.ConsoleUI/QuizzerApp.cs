@@ -11,7 +11,6 @@ public sealed class QuizzerApp
     private readonly TeacherMenu _teacherMenu;
     private readonly AdminMenu _adminMenu;
 
-    // 4 DI-injected collaborators wired by the container (one per distinct menu flow).
     public QuizzerApp(
         AuthMenu authMenu,
         StudentMenu studentMenu,

@@ -57,7 +57,6 @@ public sealed class ResultServiceTests
         await SaveCorrectAnswerAsync(student, session, csharpQuestion);
         await _studentService.SubmitAttemptAsync(student.Id, session.Attempt.Id);
 
-        // Advance past EndTimeUtc (NowUtc + 2h).
         _clock.AdvanceBy(TimeSpan.FromHours(2));
         var result = await _resultService.GetStudentAttemptResultAsync(student.Id, session.Attempt.Id);
 
@@ -157,20 +156,17 @@ public sealed class ResultServiceTests
         var (test, csharpQuestion, sqlQuestion) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
-        // student1 scores 2, submits at +5m
         var attempt1 = await _studentService.StartOrResumeAttemptAsync(student1.Id, test.Id);
         await SaveCorrectAnswerAsync(student1, attempt1, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
         await _studentService.SubmitAttemptAsync(student1.Id, attempt1.Attempt.Id);
 
-        // student2 scores 5, submits at +10m
         var attempt2 = await _studentService.StartOrResumeAttemptAsync(student2.Id, test.Id);
         await SaveCorrectAnswerAsync(student2, attempt2, csharpQuestion);
         await SaveCorrectAnswerAsync(student2, attempt2, sqlQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
         await _studentService.SubmitAttemptAsync(student2.Id, attempt2.Attempt.Id);
 
-        // student3 also scores 2, submits later at +12m
         var attempt3 = await _studentService.StartOrResumeAttemptAsync(student3.Id, test.Id);
         await SaveCorrectAnswerAsync(student3, attempt3, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(2));
@@ -222,7 +218,6 @@ public sealed class ResultServiceTests
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
         await SaveCorrectAnswerAsync(student, session, csharpQuestion);
 
-        // Never submitted manually; move past window end.
         _clock.AdvanceBy(TimeSpan.FromHours(2));
         var leaderboard = await _resultService.GetLeaderboardAsync(student.Id, test.Id);
 
@@ -274,14 +269,12 @@ public sealed class ResultServiceTests
         var (test, csharpQuestion, sqlQuestion) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
-        // student1 gets both right (5 pts).
         var attempt1 = await _studentService.StartOrResumeAttemptAsync(student1.Id, test.Id);
         await SaveCorrectAnswerAsync(student1, attempt1, csharpQuestion);
         await SaveCorrectAnswerAsync(student1, attempt1, sqlQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(10));
         await _studentService.SubmitAttemptAsync(student1.Id, attempt1.Attempt.Id);
 
-        // student2 gets C# right and skips SQL (2 pts).
         var attempt2 = await _studentService.StartOrResumeAttemptAsync(student2.Id, test.Id);
         await SaveCorrectAnswerAsync(student2, attempt2, csharpQuestion);
         _clock.AdvanceBy(TimeSpan.FromMinutes(6));

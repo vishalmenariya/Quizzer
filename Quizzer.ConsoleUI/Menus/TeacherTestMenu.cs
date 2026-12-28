@@ -52,7 +52,6 @@ public sealed class TeacherTestMenu
         }
     }
 
-    // Topic management & test overview
     private async Task ManageTopicsAsync(User teacher)
     {
         ConsoleOutput.PrintHeader("TOPICS");
@@ -101,7 +100,6 @@ public sealed class TeacherTestMenu
             PrintTestRow(tests[i], i + 1, now);
     }
 
-    // Selected test management
     private async Task ManageSelectedTestAsync(User teacher)
     {
         var selectedTest = await MenuRunner.TryRunAsync(() => SelectTestAsync(teacher));
@@ -343,7 +341,6 @@ public sealed class TeacherTestMenu
         ConsoleOutput.PrintSuccess($"Test '{test.Title}' archived.");
     }
 
-    // Shared selection & input helpers
     private async Task<Topic?> SelectRequiredTopicAsync()
     {
         var topics = await LoadAndPrintTopicsAsync();

@@ -5,7 +5,6 @@ namespace Quizzer.ConsoleUI.Helpers;
 
 public static class ConsolePrompt
 {
-    // Selection & confirmation
     public static T? SelectOrCancel<T>(
         IReadOnlyList<T> items,
         string itemLabel,
@@ -34,7 +33,6 @@ public static class ConsolePrompt
         return confirmationInput.Equals("y", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Typed parsing
     public static int ReadIndexInRange(string label, int min, int max) =>
         ReadRequiredParsed<int>(
             label,
@@ -143,7 +141,6 @@ public static class ConsolePrompt
         return false;
     }
 
-    // Validated input
     public static string ReadName(string label = "Full name") =>
         ReadValidated(label, candidateName => InputValidator.ValidateName(candidateName));
 
