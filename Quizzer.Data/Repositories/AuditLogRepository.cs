@@ -14,17 +14,11 @@ public sealed class AuditLogRepository : IAuditLogRepository
         _db = db;
     }
 
-    public async Task AddAsync(AuditLog log)
-    {
-        await _db.AuditLogs.AddAsync(log);
-        await _db.SaveChangesAsync();
-    }
+    public Task AddAsync(AuditLog log) => _db.SaveAddedAsync(log);
 
     public async Task<IReadOnlyList<AuditLog>> GetRecentAsync(int count)
     {
-        return await _db.AuditLogs
-            .AsNoTracking()
-            .Include(a => a.Actor)
+        return await ReadOnlyLogsWithActor()
             .OrderByDescending(a => a.TimestampUtc)
             .Take(count)
             .ToListAsync();
@@ -35,10 +29,7 @@ public sealed class AuditLogRepository : IAuditLogRepository
         ArgumentNullException.ThrowIfNull(filter);
         filter.EnsureValid();
 
-        var query = _db.AuditLogs
-            .AsNoTracking()
-            .Include(a => a.Actor)
-            .AsQueryable();
+        var query = ReadOnlyLogsWithActor();
 
         if (filter.ActorId.HasValue)
             query = query.Where(a => a.ActorId == filter.ActorId.Value);
@@ -66,4 +57,9 @@ public sealed class AuditLogRepository : IAuditLogRepository
             .Take(filter.Limit)
             .ToListAsync();
     }
+
+    private IQueryable<AuditLog> ReadOnlyLogsWithActor() =>
+        _db.AuditLogs
+            .AsNoTracking()
+            .Include(a => a.Actor);
 }

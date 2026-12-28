@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record AnswerTarget
 {
@@ -7,11 +9,8 @@ public sealed record AnswerTarget
 
     public AnswerTarget(Guid attemptId, Guid questionId)
     {
-        if (attemptId == Guid.Empty)
-            throw new ArgumentException("Attempt ID cannot be empty.", nameof(attemptId));
-
-        if (questionId == Guid.Empty)
-            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+        Guard.AgainstEmpty(attemptId, "Attempt ID", nameof(attemptId));
+        Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
         AttemptId = attemptId;
         QuestionId = questionId;

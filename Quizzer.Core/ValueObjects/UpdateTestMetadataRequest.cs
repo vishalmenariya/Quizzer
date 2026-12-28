@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record UpdateTestMetadataRequest
 {
@@ -7,8 +9,7 @@ public sealed record UpdateTestMetadataRequest
 
     public UpdateTestMetadataRequest(Guid testId, TestMetadata metadata)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         ArgumentNullException.ThrowIfNull(metadata);
 

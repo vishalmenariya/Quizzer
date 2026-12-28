@@ -6,6 +6,23 @@ namespace Quizzer.Core.Services;
 
 internal static class ResultAnalytics
 {
+    public static AttemptSummary BuildAttemptSummary(TestAttempt attempt, Test test)
+    {
+        var answeredCount = attempt.Answers.Count(a => a.SelectedOptionId.HasValue);
+
+        return new AttemptSummary(
+            attempt.Id,
+            test.Id,
+            test.Title,
+            attempt.Status,
+            attempt.Score,
+            test.GetTotalPoints(),
+            attempt.StartedAtUtc,
+            attempt.SubmittedAtUtc,
+            answeredCount,
+            test.Questions.Count);
+    }
+
     public static AttemptReviewDetails BuildAttemptReview(Test test, TestAttempt attempt)
     {
         var selectedByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId, a => a.SelectedOptionId);
@@ -14,33 +31,9 @@ internal static class ResultAnalytics
 
         foreach (var question in test.Questions.OrderBy(q => q.Id))
         {
-            var selectedOptionId = selectedByQuestion.GetValueOrDefault(question.Id);
-            var selectedOption = selectedOptionId.HasValue
-                ? question.Options.FirstOrDefault(o => o.Id == selectedOptionId.Value)
-                : null;
-            var correctOption = question.Options.FirstOrDefault(o => o.IsCorrect);
-
-            var outcome = selectedOption switch
-            {
-                null => AnswerOutcome.Skipped,
-                { IsCorrect: true } => AnswerOutcome.Correct,
-                _ => AnswerOutcome.Incorrect
-            };
-
-            var pointsEarned = outcome == AnswerOutcome.Correct ? question.Points : 0m;
-            reviews.Add(new QuestionResultItem(
-                question.Id,
-                question.Topic?.Name ?? "General",
-                question.QuestionText,
-                question.Points,
-                pointsEarned,
-                selectedOption?.OptionText,
-                correctOption?.OptionText ?? string.Empty,
-                outcome));
-
-            statsByQuestion[question.Id] = new QuestionTallies(
-                CorrectCount: outcome == AnswerOutcome.Correct ? 1 : 0,
-                SkippedCount: outcome == AnswerOutcome.Skipped ? 1 : 0);
+            var (item, tally) = MapQuestionResult(question, selectedByQuestion.GetValueOrDefault(question.Id));
+            reviews.Add(item);
+            statsByQuestion[question.Id] = tally;
         }
 
         var topicBreakdown = BuildTopicAccuracies(test, statsByQuestion, finalizedAttemptCount: 1);
@@ -51,6 +44,40 @@ internal static class ResultAnalytics
             reviews.Count(r => r.Outcome == AnswerOutcome.Skipped),
             topicBreakdown,
             reviews);
+    }
+
+    private static (QuestionResultItem Item, QuestionTallies Tally) MapQuestionResult(
+        Question question,
+        Guid? selectedOptionId)
+    {
+        var selectedOption = selectedOptionId.HasValue
+            ? question.Options.FirstOrDefault(o => o.Id == selectedOptionId.Value)
+            : null;
+        var correctOption = question.Options.FirstOrDefault(o => o.IsCorrect);
+
+        var outcome = selectedOption switch
+        {
+            null => AnswerOutcome.Skipped,
+            { IsCorrect: true } => AnswerOutcome.Correct,
+            _ => AnswerOutcome.Incorrect
+        };
+
+        var pointsEarned = outcome == AnswerOutcome.Correct ? question.Points : 0m;
+        var item = new QuestionResultItem(
+            question.Id,
+            question.Topic?.Name ?? "General",
+            question.QuestionText,
+            question.Points,
+            pointsEarned,
+            selectedOption?.OptionText,
+            correctOption?.OptionText ?? string.Empty,
+            outcome);
+
+        var tally = new QuestionTallies(
+            CorrectCount: outcome == AnswerOutcome.Correct ? 1 : 0,
+            SkippedCount: outcome == AnswerOutcome.Skipped ? 1 : 0);
+
+        return (item, tally);
     }
 
     public static IReadOnlyList<LeaderboardEntry> BuildLeaderboardEntries(

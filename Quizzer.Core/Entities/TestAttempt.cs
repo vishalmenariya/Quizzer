@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Enums;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.ValueObjects;
 
@@ -26,11 +27,8 @@ public sealed class TestAttempt
 
     public TestAttempt(Guid testId, Guid studentId, DateTime startedAtUtc)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
-
-        if (studentId == Guid.Empty)
-            throw new ArgumentException("Student ID cannot be empty.", nameof(studentId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(studentId, "Student ID", nameof(studentId));
 
         Id = Guid.NewGuid();
         TestId = testId;
@@ -57,9 +55,7 @@ public sealed class TestAttempt
         DateTime answeredAtUtc)
     {
         EnsureInProgress();
-
-        if (questionId == Guid.Empty)
-            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+        Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
         var existing = _answers.FirstOrDefault(a => a.QuestionId == questionId);
         if (existing is null)

@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Enums;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.ValueObjects;
 
@@ -27,9 +28,7 @@ public sealed class Test
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(schedule);
-
-        if (teacherId == Guid.Empty)
-            throw new ArgumentException("Teacher ID cannot be empty.", nameof(teacherId));
+        Guard.AgainstEmpty(teacherId, "Teacher ID", nameof(teacherId));
 
         Id = Guid.NewGuid();
         Title = metadata.Title;
@@ -39,8 +38,33 @@ public sealed class Test
         CreatedAtUtc = createdAtUtc;
     }
 
+    // Queries
     public TestStatus GetStatus(DateTime currentUtc) => Schedule.DetermineStatusAt(currentUtc);
 
+    public decimal GetTotalPoints() => _questions.Sum(q => q.Points);
+
+    public decimal CalculateScore(TestAttempt attempt)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+
+        var selectedByQuestion = attempt.Answers
+            .Where(a => a.SelectedOptionId.HasValue)
+            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId!.Value);
+
+        decimal score = 0m;
+        foreach (var question in _questions)
+        {
+            if (!selectedByQuestion.TryGetValue(question.Id, out var selectedOptionId))
+                continue;
+
+            if (question.Options.Any(o => o.Id == selectedOptionId && o.IsCorrect))
+                score += question.Points;
+        }
+
+        return score;
+    }
+
+    // Preconditions
     public void EnsureCanViewDetails(User actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -77,27 +101,33 @@ public sealed class Test
             throw new LeaderboardLockedException(Schedule.EndTimeUtc);
     }
 
-    public decimal CalculateScore(TestAttempt attempt)
+    public void EnsureCanModify(User actor, DateTime currentUtc)
     {
-        ArgumentNullException.ThrowIfNull(attempt);
+        ArgumentNullException.ThrowIfNull(actor);
+        EnsureOwnerOrAdmin(actor);
 
-        var selectedByQuestion = attempt.Answers
-            .Where(a => a.SelectedOptionId.HasValue)
-            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId!.Value);
+        if (IsArchived)
+            throw new TestNotAvailableException(Id, "Archived tests can no longer be modified.");
 
-        decimal score = 0m;
-        foreach (var question in _questions)
-        {
-            if (!selectedByQuestion.TryGetValue(question.Id, out var selectedOptionId))
-                continue;
-
-            if (question.Options.Any(o => o.Id == selectedOptionId && o.IsCorrect))
-                score += question.Points;
-        }
-
-        return score;
+        EnsureNotStarted(currentUtc);
     }
 
+    private void EnsureOwnerOrAdmin(User actor)
+    {
+        bool isCreator = actor.Id == CreatedByTeacherId;
+        bool isAdmin = actor.Role == UserRole.Admin;
+
+        if (!isCreator && !isAdmin)
+            throw new UnauthorizedTestAccessException(actor.Id, Id);
+    }
+
+    private void EnsureNotStarted(DateTime currentUtc)
+    {
+        if (Schedule.HasStarted(currentUtc))
+            throw new TestAlreadyStartedException(Id);
+    }
+
+    // Mutations
     public void UpdateMetadata(TestMetadata newMetadata, User actor, DateTime currentUtc)
     {
         ArgumentNullException.ThrowIfNull(newMetadata);
@@ -164,31 +194,5 @@ public sealed class Test
     {
         return _questions.FirstOrDefault(q => q.Id == questionId)
             ?? throw new QuestionNotFoundException(questionId);
-    }
-
-    public void EnsureCanModify(User actor, DateTime currentUtc)
-    {
-        ArgumentNullException.ThrowIfNull(actor);
-        EnsureOwnerOrAdmin(actor);
-
-        if (IsArchived)
-            throw new TestNotAvailableException(Id, "Archived tests can no longer be modified.");
-
-        EnsureNotStarted(currentUtc);
-    }
-
-    private void EnsureOwnerOrAdmin(User actor)
-    {
-        bool isCreator = actor.Id == CreatedByTeacherId;
-        bool isAdmin = actor.Role == UserRole.Admin;
-
-        if (!isCreator && !isAdmin)
-            throw new UnauthorizedTestAccessException(actor.Id, Id);
-    }
-
-    private void EnsureNotStarted(DateTime currentUtc)
-    {
-        if (Schedule.HasStarted(currentUtc))
-            throw new TestAlreadyStartedException(Id);
     }
 }

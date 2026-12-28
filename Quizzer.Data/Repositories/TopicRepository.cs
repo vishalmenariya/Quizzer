@@ -31,11 +31,5 @@ public sealed class TopicRepository : ITopicRepository
             .ToListAsync();
     }
 
-    public async Task AddAsync(Topic topic)
-    {
-        ArgumentNullException.ThrowIfNull(topic);
-
-        _db.Topics.Add(topic);
-        await _db.SaveChangesAsync();
-    }
+    public Task AddAsync(Topic topic) => _db.SaveAddedAsync(topic);
 }

@@ -44,8 +44,7 @@ public sealed class User
 
     public void ChangeRole(UserRole newRole)
     {
-        if (!Enum.IsDefined(newRole))
-            throw new ArgumentOutOfRangeException(nameof(newRole), "Invalid user role.");
+        Guard.AgainstInvalidEnum(newRole, "Invalid user role.", nameof(newRole));
 
         Role = newRole;
     }

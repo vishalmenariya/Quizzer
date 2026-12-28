@@ -32,36 +32,23 @@ public sealed class ResultService : IResultService
     public async Task<AttemptResultView> GetStudentAttemptResultAsync(Guid studentId, Guid attemptId)
     {
         var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "view attempt results");
-        ServiceGuards.EnsureNotEmpty(attemptId, "Attempt ID", nameof(attemptId));
+        Guard.AgainstEmpty(attemptId, "Attempt ID", nameof(attemptId));
 
         var attempt = await _attempts.FindByIdWithAnswersAsync(attemptId)
             ?? throw new AttemptNotFoundException(attemptId);
 
         attempt.EnsureOwnedBy(student.Id);
-        var test = await FindRequiredTestWithDetailsAsync(attempt.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, attempt.TestId);
 
         await FinalizeIfExpiredOrThrowAsync(attempt, test);
 
-        var totalPoints = test.Questions.Sum(q => q.Points);
-        var answeredCount = attempt.Answers.Count(a => a.SelectedOptionId.HasValue);
-        var summary = new AttemptSummary(
-            attempt.Id,
-            test.Id,
-            test.Title,
-            attempt.Status,
-            attempt.Score,
-            totalPoints,
-            attempt.StartedAtUtc,
-            attempt.SubmittedAtUtc,
-            answeredCount,
-            test.Questions.Count);
-
+        var summary = ResultAnalytics.BuildAttemptSummary(attempt, test);
         var areAnswersRevealed = test.Schedule.HasEnded(_clock.UtcNow);
         var review = areAnswersRevealed ? ResultAnalytics.BuildAttemptReview(test, attempt) : null;
 
         return new AttemptResultView(
             summary,
-            ResultAnalytics.CalculatePercentage(attempt.Score, totalPoints),
+            ResultAnalytics.CalculatePercentage(attempt.Score, summary.TotalPoints),
             ResultAnalytics.CalculateTimeTaken(attempt),
             areAnswersRevealed,
             test.Schedule.EndTimeUtc,
@@ -75,12 +62,7 @@ public sealed class ResultService : IResultService
         var attempts = await _attempts.GetByStudentIdAsync(student.Id);
 
         var now = _clock.UtcNow;
-        foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.InProgress))
-        {
-            var deadline = attempt.Test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
-            if (now > deadline)
-                await _autoSubmitter.AutoSubmitAsync(attempt, attempt.Test, deadline);
-        }
+        await _autoSubmitter.SyncExpiredForStudentAsync(attempts);
 
         var attemptsByTest = attempts.ToDictionary(a => a.TestId);
 
@@ -93,16 +75,16 @@ public sealed class ResultService : IResultService
 
     public async Task<LeaderboardView> GetLeaderboardAsync(Guid actorId, Guid testId)
     {
-        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await ServiceGuards.FindActiveUserAsync(_users, actorId, "Actor ID", nameof(actorId));
-        var test = await FindRequiredTestWithDetailsAsync(testId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, testId);
         var now = _clock.UtcNow;
 
         test.EnsureCanViewLeaderboard(actor, now);
 
         var attempts = await LoadAndSyncTestAttemptsAsync(test);
-        var totalPoints = test.Questions.Sum(q => q.Points);
+        var totalPoints = test.GetTotalPoints();
         var entries = ResultAnalytics.BuildLeaderboardEntries(attempts, totalPoints);
 
         return new LeaderboardView(test.Id, test.Title, test.GetStatus(now), totalPoints, entries);
@@ -110,15 +92,15 @@ public sealed class ResultService : IResultService
 
     public async Task<TeacherTestReport> GetTeacherTestReportAsync(Guid actorId, Guid testId)
     {
-        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "view test reports");
-        var test = await FindRequiredTestWithDetailsAsync(testId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, testId);
         test.EnsureCanViewDetails(actor);
 
         var attempts = await LoadAndSyncTestAttemptsAsync(test);
         var finalized = attempts.Where(a => a.Status != AttemptStatus.InProgress).ToList();
-        var totalPoints = test.Questions.Sum(q => q.Points);
+        var totalPoints = test.GetTotalPoints();
 
         var counts = new TestAttemptCounts(
             attempts.Count,
@@ -162,22 +144,8 @@ public sealed class ResultService : IResultService
     private async Task<IReadOnlyList<TestAttempt>> LoadAndSyncTestAttemptsAsync(Test test)
     {
         var attempts = await _attempts.GetByTestIdAsync(test.Id);
-        var now = _clock.UtcNow;
-
-        foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.InProgress))
-        {
-            var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
-            if (now > deadline)
-                await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
-        }
-
+        await _autoSubmitter.SyncExpiredForTestAsync(attempts, test);
         return attempts;
-    }
-
-    private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
-    {
-        return await _tests.FindByIdWithDetailsAsync(testId)
-            ?? throw new TestNotFoundException(testId);
     }
 
     private static CompletedTestListingItem MapCompletedTestItem(Test test, TestAttempt? attempt)
@@ -191,7 +159,7 @@ public sealed class ResultService : IResultService
             test.Title,
             test.Schedule.EndTimeUtc,
             test.Questions.Count,
-            test.Questions.Sum(q => q.Points),
+            test.GetTotalPoints(),
             attempt?.Status,
             score);
     }

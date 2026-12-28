@@ -27,7 +27,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task CreateTopicAsync_ValidTopic_CreatesAndAudits()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
 
         var topic = await _service.CreateTopicAsync(teacher.Id, "ASP.NET Core");
 
@@ -38,7 +38,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task CreateTopicAsync_DuplicateCaseInsensitive_ThrowsDuplicateTopicException()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         await _service.CreateTopicAsync(teacher.Id, "C#");
 
         await Assert.ThrowsAsync<DuplicateTopicException>(() =>
@@ -48,10 +48,20 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task CreateTopicAsync_ByStudent_ThrowsUnauthorizedRoleException()
     {
-        var student = await SeedUserAsync("student@quizzer.com", UserRole.Student);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Test User", "student@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         await Assert.ThrowsAsync<UnauthorizedRoleException>(() =>
             _service.CreateTopicAsync(student.Id, "SQL"));
+    }
+
+    [Fact]
+    public async Task CreateTopicAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
+    {
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        teacher.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.CreateTopicAsync(teacher.Id, "SQL"));
     }
 
     [Fact]
@@ -64,8 +74,8 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task CreateTestAsync_FutureSchedule_CreatesAndAudits()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
-        var schedule = CreateSchedule(NowUtc.AddHours(2), NowUtc.AddHours(4), 60);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var schedule = TestDataFactory.CreateFutureSchedule(NowUtc, startInHours: 2, windowHours: 2, durationMinutes: 60);
         var request = new CreateTestRequest(new TestMetadata("SQL Fundamentals"), schedule);
 
         var test = await _service.CreateTestAsync(teacher.Id, request);
@@ -78,8 +88,8 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task CreateTestAsync_StartedSchedule_ThrowsInvalidTestScheduleException()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
-        var schedule = CreateSchedule(NowUtc.AddMinutes(-10), NowUtc.AddHours(1), 30, NowUtc.AddHours(-1));
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var schedule = new TestSchedule(new TimeWindow(NowUtc.AddMinutes(-10), NowUtc.AddHours(1)), 30, NowUtc.AddHours(-1));
         var request = new CreateTestRequest(new TestMetadata("Past Test"), schedule);
 
         await Assert.ThrowsAsync<InvalidTestScheduleException>(() =>
@@ -89,8 +99,8 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task GetTestDetailsAsync_ByDifferentTeacher_ThrowsUnauthorizedTestAccessException()
     {
-        var owner = await SeedUserAsync("owner@quizzer.com", UserRole.Teacher);
-        var otherTeacher = await SeedUserAsync("other@quizzer.com", UserRole.Teacher);
+        var owner = await TestDataFactory.SeedUserAsync(_users, "Test User", "owner@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var otherTeacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "other@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var test = await CreateFutureTestAsync(owner.Id);
 
         await Assert.ThrowsAsync<UnauthorizedTestAccessException>(() =>
@@ -100,8 +110,8 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task UpdateTestMetadataAsync_ByAdmin_Succeeds()
     {
-        var owner = await SeedUserAsync("owner@quizzer.com", UserRole.Teacher);
-        var admin = await SeedUserAsync("admin@quizzer.com", UserRole.Admin);
+        var owner = await TestDataFactory.SeedUserAsync(_users, "Test User", "owner@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Test User", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         var test = await CreateFutureTestAsync(owner.Id);
 
         var request = new UpdateTestMetadataRequest(test.Id, new TestMetadata("Updated Title"));
@@ -111,9 +121,20 @@ public sealed class TeacherTestServiceTests
     }
 
     [Fact]
+    public async Task UpdateTestMetadataAsync_ArchivedTest_ThrowsTestNotAvailableException()
+    {
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var test = await CreateFutureTestAsync(teacher.Id);
+        await _service.ArchiveTestAsync(teacher.Id, test.Id);
+
+        await Assert.ThrowsAsync<TestNotAvailableException>(() =>
+            _service.UpdateTestMetadataAsync(teacher.Id, new UpdateTestMetadataRequest(test.Id, new TestMetadata("Renamed"))));
+    }
+
+    [Fact]
     public async Task AddManualQuestionAsync_ValidRequest_AddsQuestionAndOptions()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var topic = await _service.CreateTopicAsync(teacher.Id, "C#");
         var test = await CreateFutureTestAsync(teacher.Id);
 
@@ -151,7 +172,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task AddManualQuestionAsync_AfterTestStarts_ThrowsTestAlreadyStartedException()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var topic = await _service.CreateTopicAsync(teacher.Id, "C#");
         var test = await CreateFutureTestAsync(teacher.Id);
         _clock.AdvanceBy(TimeSpan.FromHours(3));
@@ -170,7 +191,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task UpdateQuestionDetailsAsync_BeforeStart_UpdatesQuestion()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var topic = await _service.CreateTopicAsync(teacher.Id, "SQL");
         var test = await CreateFutureTestAsync(teacher.Id);
         var question = await AddSampleQuestionAsync(teacher.Id, test.Id, topic.Id);
@@ -187,7 +208,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task UpdateQuestionDetailsAsync_AfterTestStarts_ThrowsTestAlreadyStartedException()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var topic = await _service.CreateTopicAsync(teacher.Id, "SQL");
         var test = await CreateFutureTestAsync(teacher.Id);
         var question = await AddSampleQuestionAsync(teacher.Id, test.Id, topic.Id);
@@ -204,7 +225,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task RemoveQuestionAsync_BeforeStart_RemovesQuestion()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var topic = await _service.CreateTopicAsync(teacher.Id, "SQL");
         var test = await CreateFutureTestAsync(teacher.Id);
         var question = await AddSampleQuestionAsync(teacher.Id, test.Id, topic.Id);
@@ -217,7 +238,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task ArchiveTestAsync_WhileLive_ThrowsTestAlreadyStartedException()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var test = await CreateFutureTestAsync(teacher.Id);
         _clock.AdvanceBy(TimeSpan.FromHours(2.5));
 
@@ -228,7 +249,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task ArchiveTestAsync_WhenScheduled_ArchivesAndHidesFromActiveList()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var test = await CreateFutureTestAsync(teacher.Id);
 
         await _service.ArchiveTestAsync(actorId: teacher.Id, testId: test.Id);
@@ -241,7 +262,7 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task ArchiveTestAsync_WhenAlreadyArchived_IsIdempotentAndDoesNotAuditTwice()
     {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var test = await CreateFutureTestAsync(teacher.Id);
         await _service.ArchiveTestAsync(actorId: teacher.Id, testId: test.Id);
         var auditCountAfterFirstArchive = _audit.Recorded.Count;
@@ -254,8 +275,8 @@ public sealed class TeacherTestServiceTests
     [Fact]
     public async Task ArchiveTestAsync_AlreadyArchivedByUnauthorizedTeacher_ThrowsUnauthorizedTestAccessException()
     {
-        var owner = await SeedUserAsync("owner@quizzer.com", UserRole.Teacher);
-        var otherTeacher = await SeedUserAsync("other@quizzer.com", UserRole.Teacher);
+        var owner = await TestDataFactory.SeedUserAsync(_users, "Test User", "owner@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var otherTeacher = await TestDataFactory.SeedUserAsync(_users, "Test User", "other@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var test = await CreateFutureTestAsync(owner.Id);
         await _service.ArchiveTestAsync(actorId: owner.Id, testId: test.Id);
 
@@ -263,17 +284,9 @@ public sealed class TeacherTestServiceTests
             _service.ArchiveTestAsync(actorId: otherTeacher.Id, testId: test.Id));
     }
 
-    private async Task<User> SeedUserAsync(string email, UserRole role)
-    {
-        var registration = new UserRegistration("Test User", email, "HASH:Pass@123", role);
-        var user = new User(registration, _clock.UtcNow);
-        await _users.AddAsync(user);
-        return user;
-    }
-
     private Task<Test> CreateFutureTestAsync(Guid teacherId)
     {
-        var schedule = CreateSchedule(NowUtc.AddHours(2), NowUtc.AddHours(4), 60);
+        var schedule = TestDataFactory.CreateFutureSchedule(NowUtc, startInHours: 2, windowHours: 2, durationMinutes: 60);
         return _service.CreateTestAsync(teacherId, new CreateTestRequest(new TestMetadata("C# Basics"), schedule));
     }
 
@@ -289,36 +302,5 @@ public sealed class TeacherTestServiceTests
                     new OptionInput("Removes duplicates", isCorrect: true),
                     new OptionInput("Sorts rows", isCorrect: false)
                 }));
-    }
-
-    private TestSchedule CreateSchedule(
-        DateTime startUtc,
-        DateTime endUtc,
-        int durationMinutes,
-        DateTime? referenceUtc = null)
-    {
-        var window = new TimeWindow(startUtc, endUtc);
-        return new TestSchedule(window, durationMinutes, referenceUtc ?? _clock.UtcNow);
-    }
-
-    [Fact]
-    public async Task UpdateTestMetadataAsync_ArchivedTest_ThrowsTestNotAvailableException()
-    {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
-        var test = await CreateFutureTestAsync(teacher.Id);
-        await _service.ArchiveTestAsync(teacher.Id, test.Id);
-
-        await Assert.ThrowsAsync<TestNotAvailableException>(() =>
-            _service.UpdateTestMetadataAsync(teacher.Id, new UpdateTestMetadataRequest(test.Id, new TestMetadata("Renamed"))));
-    }
-
-    [Fact]
-    public async Task CreateTopicAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
-    {
-        var teacher = await SeedUserAsync("teacher@quizzer.com", UserRole.Teacher);
-        teacher.Deactivate();
-
-        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
-            _service.CreateTopicAsync(teacher.Id, "SQL"));
     }
 }

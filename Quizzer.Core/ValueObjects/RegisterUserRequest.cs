@@ -12,6 +12,8 @@ public sealed record RegisterUserRequest
 
     public RegisterUserRequest(string name, string email, string password, UserRole role)
     {
+        Guard.AgainstInvalidEnum(role, "Invalid user role.", nameof(role));
+
         Name = InputValidator.ValidateName(name);
         Email = InputValidator.ValidateAndNormalizeEmail(email);
         Password = InputValidator.ValidatePassword(password);

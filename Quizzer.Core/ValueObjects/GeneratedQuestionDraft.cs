@@ -7,16 +7,14 @@ public sealed record GeneratedQuestionDraft(
     string QuestionText,
     IReadOnlyList<GeneratedOptionDraft> Options)
 {
-    private const int MaxQuestionLength = 1000;
-
     public void EnsureValid(int draftNumber)
     {
         if (string.IsNullOrWhiteSpace(QuestionText))
             throw new InvalidQuestionException($"Draft {draftNumber}: question text is empty.");
 
-        if (QuestionText.Trim().Length > MaxQuestionLength)
+        if (QuestionText.Trim().Length > QuestionDetails.MaxTextLength)
             throw new InvalidQuestionException(
-                $"Draft {draftNumber}: question text exceeds {MaxQuestionLength} characters.");
+                $"Draft {draftNumber}: question text exceeds {QuestionDetails.MaxTextLength} characters.");
 
         var optionTuples = Options?
             .Select(o => o is null ? ((string?)null, false) : (o.Text, o.IsCorrect))

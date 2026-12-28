@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Quizzer.Core.Entities;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Data.Configurations;
 
@@ -13,18 +14,18 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.Property(l => l.Action)
             .IsRequired()
-            .HasMaxLength(50);
+            .HasMaxLength(AuditEvent.MaxActionLength);
 
         builder.Property(l => l.EntityType)
             .IsRequired()
-            .HasMaxLength(50);
+            .HasMaxLength(AuditEvent.MaxEntityTypeLength);
 
         builder.Property(l => l.EntityId)
             .IsRequired();
 
         builder.Property(l => l.Details)
             .IsRequired()
-            .HasMaxLength(1000);
+            .HasMaxLength(AuditEvent.MaxDetailsLength);
 
         builder.Property(l => l.TimestampUtc)
             .IsRequired();
@@ -33,9 +34,6 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
             .WithMany()
             .HasForeignKey(l => l.ActorId)
             .OnDelete(DeleteBehavior.NoAction);
-
-        builder.HasIndex(l => l.TimestampUtc)
-            .HasDatabaseName("IX_AuditLogs_TimestampUtc");
 
         builder.HasIndex(l => l.TimestampUtc)
             .HasDatabaseName("IX_AuditLogs_TimestampUtc");

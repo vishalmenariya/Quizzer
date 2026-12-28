@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Exceptions;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Exceptions;
 using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
@@ -24,8 +25,7 @@ public sealed class Question
 
     private Question(Guid testId, QuestionDetails details, bool isAiGenerated)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         ArgumentNullException.ThrowIfNull(details);
 

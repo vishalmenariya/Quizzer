@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record UpdateQuestionRequest
 {
@@ -11,11 +13,9 @@ public sealed record UpdateQuestionRequest
         Guid questionId,
         QuestionDetails details)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
-        if (questionId == Guid.Empty)
-            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+        Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
         ArgumentNullException.ThrowIfNull(details);
 

@@ -30,13 +30,11 @@ public sealed class ResultServiceTests
     public async Task GetStudentAttemptResultAsync_WhileTestIsLive_HidesCorrectAnswersAndReview()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, qSql) = await SeedTwoTopicTestAsync(teacher);
+        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await _studentService.SaveAnswerAsync(
-            student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(student, session, qCsharp);
         await _studentService.SubmitAttemptAsync(student.Id, session.Attempt.Id);
 
         var result = await _resultService.GetStudentAttemptResultAsync(student.Id, session.Attempt.Id);
@@ -56,9 +54,7 @@ public sealed class ResultServiceTests
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await _studentService.SaveAnswerAsync(
-            student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(student, session, qCsharp);
         await _studentService.SubmitAttemptAsync(student.Id, session.Attempt.Id);
 
         // Advance past EndTimeUtc (NowUtc + 2h).
@@ -97,9 +93,7 @@ public sealed class ResultServiceTests
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await _studentService.SaveAnswerAsync(
-            student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(student, session, qCsharp);
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(35));
         var result = await _resultService.GetStudentAttemptResultAsync(student.Id, session.Attempt.Id);
@@ -112,7 +106,7 @@ public sealed class ResultServiceTests
     public async Task GetStudentAttemptResultAsync_ByDifferentStudent_ThrowsUnauthorizedAttemptAccessException()
     {
         var (teacher, student1) = await SeedTeacherAndStudentAsync();
-        var student2 = await SeedUserAsync("Student Two", "s2@quizzer.com", UserRole.Student);
+        var student2 = await TestDataFactory.SeedUserAsync(_users, "Student Two", "s2@quizzer.com", UserRole.Student, _clock.UtcNow);
         var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
@@ -121,6 +115,26 @@ public sealed class ResultServiceTests
 
         await Assert.ThrowsAsync<UnauthorizedAttemptAccessException>(() =>
             _resultService.GetStudentAttemptResultAsync(student2.Id, session.Attempt.Id));
+    }
+
+    [Fact]
+    public async Task GetCompletedTestsForLeaderboardAsync_ReturnsOnlyEndedTestsAndSyncsOverdueAttempt()
+    {
+        var (teacher, student) = await SeedTeacherAndStudentAsync();
+        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
+        _clock.AdvanceBy(TimeSpan.FromHours(1));
+
+        var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
+        await SaveCorrectAnswerAsync(student, session, qCsharp);
+
+        Assert.Empty(await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id));
+
+        _clock.AdvanceBy(TimeSpan.FromHours(2));
+        var completed = await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id);
+
+        var item = Assert.Single(completed);
+        Assert.Equal(AttemptStatus.AutoSubmitted, item.StudentAttemptStatus);
+        Assert.Equal(2m, item.StudentScore);
     }
 
     [Fact]
@@ -138,27 +152,27 @@ public sealed class ResultServiceTests
     public async Task GetLeaderboardAsync_AfterTestEnds_RanksByScoreDescThenSubmissionTimeAsc()
     {
         var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await SeedUserAsync("Bob", "bob@quizzer.com", UserRole.Student);
-        var s3 = await SeedUserAsync("Carol", "carol@quizzer.com", UserRole.Student);
+        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var s3 = await TestDataFactory.SeedUserAsync(_users, "Carol", "carol@quizzer.com", UserRole.Student, _clock.UtcNow);
         var (test, qCsharp, qSql) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         // s1 scores 2, submits at +5m
         var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s1.Id, new SaveAnswerRequest(a1.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
         await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
 
         // s2 scores 5, submits at +10m
         var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s2.Id, new SaveAnswerRequest(a2.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
-        await _studentService.SaveAnswerAsync(s2.Id, new SaveAnswerRequest(a2.Attempt.Id, qSql.Id, qSql.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
+        await SaveCorrectAnswerAsync(s2, a2, qSql);
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
         await _studentService.SubmitAttemptAsync(s2.Id, a2.Attempt.Id);
 
         // s3 also scores 2, submits later at +12m
         var a3 = await _studentService.StartOrResumeAttemptAsync(s3.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s3.Id, new SaveAnswerRequest(a3.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s3, a3, qCsharp);
         _clock.AdvanceBy(TimeSpan.FromMinutes(2));
         await _studentService.SubmitAttemptAsync(s3.Id, a3.Attempt.Id);
 
@@ -178,14 +192,14 @@ public sealed class ResultServiceTests
     public async Task GetLeaderboardAsync_ExactScoreAndSubmissionTimeTie_SharesRank()
     {
         var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await SeedUserAsync("Bob", "bob@quizzer.com", UserRole.Student);
+        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
         var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
         var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s1.Id, new SaveAnswerRequest(a1.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
-        await _studentService.SaveAnswerAsync(s2.Id, new SaveAnswerRequest(a2.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
+        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
 
         _clock.AdvanceBy(TimeSpan.FromMinutes(5));
         await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
@@ -206,9 +220,7 @@ public sealed class ResultServiceTests
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await _studentService.SaveAnswerAsync(
-            student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(student, session, qCsharp);
 
         // Never submitted manually; move past window end.
         _clock.AdvanceBy(TimeSpan.FromHours(2));
@@ -236,7 +248,7 @@ public sealed class ResultServiceTests
     public async Task GetLeaderboardAsync_DifferentTeacher_ThrowsUnauthorizedTestAccessException()
     {
         var (owner, _) = await SeedTeacherAndStudentAsync();
-        var otherTeacher = await SeedUserAsync("Other Teacher", "other@quizzer.com", UserRole.Teacher);
+        var otherTeacher = await TestDataFactory.SeedUserAsync(_users, "Other Teacher", "other@quizzer.com", UserRole.Teacher, _clock.UtcNow);
         var (test, _, _) = await SeedTwoTopicTestAsync(owner);
 
         await Assert.ThrowsAsync<UnauthorizedTestAccessException>(() =>
@@ -244,23 +256,34 @@ public sealed class ResultServiceTests
     }
 
     [Fact]
+    public async Task GetLeaderboardAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
+    {
+        var (teacher, student) = await SeedTeacherAndStudentAsync();
+        var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
+        student.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _resultService.GetLeaderboardAsync(student.Id, test.Id));
+    }
+
+    [Fact]
     public async Task GetTeacherTestReportAsync_ComputesStatsAndSortsWeakestTopicFirst()
     {
         var (teacher, s1) = await SeedTeacherAndStudentAsync();
-        var s2 = await SeedUserAsync("Bob", "bob@quizzer.com", UserRole.Student);
+        var s2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Student, _clock.UtcNow);
         var (test, qCsharp, qSql) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         // s1 gets both right (5 pts).
         var a1 = await _studentService.StartOrResumeAttemptAsync(s1.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s1.Id, new SaveAnswerRequest(a1.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
-        await _studentService.SaveAnswerAsync(s1.Id, new SaveAnswerRequest(a1.Attempt.Id, qSql.Id, qSql.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s1, a1, qCsharp);
+        await SaveCorrectAnswerAsync(s1, a1, qSql);
         _clock.AdvanceBy(TimeSpan.FromMinutes(10));
         await _studentService.SubmitAttemptAsync(s1.Id, a1.Attempt.Id);
 
         // s2 gets C# right and skips SQL (2 pts).
         var a2 = await _studentService.StartOrResumeAttemptAsync(s2.Id, test.Id);
-        await _studentService.SaveAnswerAsync(s2.Id, new SaveAnswerRequest(a2.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
+        await SaveCorrectAnswerAsync(s2, a2, qCsharp);
         _clock.AdvanceBy(TimeSpan.FromMinutes(6));
         await _studentService.SubmitAttemptAsync(s2.Id, a2.Attempt.Id);
 
@@ -294,53 +317,11 @@ public sealed class ResultServiceTests
         Assert.All(report.TopicAccuracies, t => Assert.Equal(0m, t.AccuracyPercentage));
     }
 
-    private async Task<(User Teacher, User Student)> SeedTeacherAndStudentAsync()
-    {
-        var teacher = await SeedUserAsync("Teacher One", "t@quizzer.com", UserRole.Teacher);
-        var student = await SeedUserAsync("Student One", "s1@quizzer.com", UserRole.Student);
-        return (teacher, student);
-    }
-
-    private async Task<User> SeedUserAsync(string name, string email, UserRole role)
-    {
-        var user = new User(new UserRegistration(name, email, "HASH:Pass@1", role), _clock.UtcNow);
-        await _users.AddAsync(user);
-        return user;
-    }
-
-    private async Task<(Test Test, Question CSharpQuestion, Question SqlQuestion)> SeedTwoTopicTestAsync(User teacher)
-    {
-        var csharp = new Topic("C#", _clock.UtcNow);
-        var sql = new Topic("SQL", _clock.UtcNow);
-        var schedule = new TestSchedule(new TimeWindow(NowUtc.AddHours(1), NowUtc.AddHours(2)), 30, _clock.UtcNow);
-        var test = new Test(new TestMetadata("Backend Assessment"), teacher.Id, schedule, _clock.UtcNow);
-
-        var qCsharp = Question.CreateManual(test.Id, new QuestionDetails(csharp.Id, "C# question?", 2m));
-        qCsharp.AddOption(Option.CreateCorrect(qCsharp.Id, "Correct C#"));
-        qCsharp.AddOption(Option.CreateIncorrect(qCsharp.Id, "Wrong C#"));
-        SetTopicNavigation(qCsharp, csharp);
-
-        var qSql = Question.CreateManual(test.Id, new QuestionDetails(sql.Id, "SQL question?", 3m));
-        qSql.AddOption(Option.CreateCorrect(qSql.Id, "Correct SQL"));
-        qSql.AddOption(Option.CreateIncorrect(qSql.Id, "Wrong SQL"));
-        SetTopicNavigation(qSql, sql);
-
-        test.AddQuestion(qCsharp, teacher, _clock.UtcNow);
-        test.AddQuestion(qSql, teacher, _clock.UtcNow);
-        await _tests.AddAsync(test);
-        return (test, qCsharp, qSql);
-    }
-
-    private static void SetTopicNavigation(Question question, Topic topic)
-    {
-        typeof(Question).GetProperty(nameof(Question.Topic))!.SetValue(question, topic);
-    }
-
     [Fact]
     public async Task GetTeacherTestReportAsync_ByAdminDuringLiveTest_Succeeds()
     {
         var (teacher, _) = await SeedTeacherAndStudentAsync();
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
@@ -349,36 +330,36 @@ public sealed class ResultServiceTests
         Assert.Equal(TestStatus.Live, report.Status);
     }
 
-    [Fact]
-    public async Task GetCompletedTestsForLeaderboardAsync_ReturnsOnlyEndedTestsAndSyncsOverdueAttempt()
+    private Task SaveCorrectAnswerAsync(User student, StudentAttemptSession session, Question question)
     {
-        var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, qCsharp, _) = await SeedTwoTopicTestAsync(teacher);
-        _clock.AdvanceBy(TimeSpan.FromHours(1));
-
-        var session = await _studentService.StartOrResumeAttemptAsync(student.Id, test.Id);
-        await _studentService.SaveAnswerAsync(
+        var correctOptionId = question.Options.First(o => o.IsCorrect).Id;
+        return _studentService.SaveAnswerAsync(
             student.Id,
-            new SaveAnswerRequest(session.Attempt.Id, qCsharp.Id, qCsharp.Options.First(o => o.IsCorrect).Id));
-
-        Assert.Empty(await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id));
-
-        _clock.AdvanceBy(TimeSpan.FromHours(2));
-        var completed = await _resultService.GetCompletedTestsForLeaderboardAsync(student.Id);
-
-        var item = Assert.Single(completed);
-        Assert.Equal(AttemptStatus.AutoSubmitted, item.StudentAttemptStatus);
-        Assert.Equal(2m, item.StudentScore);
+            new SaveAnswerRequest(session.Attempt.Id, question.Id, correctOptionId));
     }
 
-    [Fact]
-    public async Task GetLeaderboardAsync_DeactivatedActor_ThrowsAccountDeactivatedException()
+    private async Task<(User Teacher, User Student)> SeedTeacherAndStudentAsync()
     {
-        var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var (test, _, _) = await SeedTwoTopicTestAsync(teacher);
-        student.Deactivate();
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Teacher One", "t@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student One", "s1@quizzer.com", UserRole.Student, _clock.UtcNow);
+        return (teacher, student);
+    }
 
-        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
-            _resultService.GetLeaderboardAsync(student.Id, test.Id));
+    private async Task<(Test Test, Question CSharpQuestion, Question SqlQuestion)> SeedTwoTopicTestAsync(User teacher)
+    {
+        var csharp = new Topic("C#", _clock.UtcNow);
+        var sql = new Topic("SQL", _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "Backend Assessment", NowUtc);
+
+        var qCsharp = TestDataFactory.CreateManualQuestion(test.Id, csharp.Id, "C# question?", 2m, "Correct C#", "Wrong C#");
+        NavigationHydrator.Set(qCsharp, nameof(Question.Topic), csharp);
+
+        var qSql = TestDataFactory.CreateManualQuestion(test.Id, sql.Id, "SQL question?", 3m, "Correct SQL", "Wrong SQL");
+        NavigationHydrator.Set(qSql, nameof(Question.Topic), sql);
+
+        test.AddQuestion(qCsharp, teacher, _clock.UtcNow);
+        test.AddQuestion(qSql, teacher, _clock.UtcNow);
+        await _tests.AddAsync(test);
+        return (test, qCsharp, qSql);
     }
 }

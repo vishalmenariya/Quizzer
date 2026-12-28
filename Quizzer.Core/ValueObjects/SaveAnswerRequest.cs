@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record SaveAnswerRequest
 {
@@ -11,14 +13,11 @@ public sealed record SaveAnswerRequest
         Guid questionId,
         Guid? selectedOptionId)
     {
-        if (attemptId == Guid.Empty)
-            throw new ArgumentException("Attempt ID cannot be empty.", nameof(attemptId));
+        Guard.AgainstEmpty(attemptId, "Attempt ID", nameof(attemptId));
+        Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
-        if (questionId == Guid.Empty)
-            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
-
-        if (selectedOptionId.HasValue && selectedOptionId.Value == Guid.Empty)
-            throw new ArgumentException("Selected option ID cannot be empty.", nameof(selectedOptionId));
+        if (selectedOptionId.HasValue)
+            Guard.AgainstEmpty(selectedOptionId.Value, "Selected option ID", nameof(selectedOptionId));
 
         AttemptId = attemptId;
         QuestionId = questionId;

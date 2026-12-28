@@ -1,4 +1,6 @@
-﻿namespace Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+
+namespace Quizzer.Core.ValueObjects;
 
 public sealed record AuditLogFilter
 {
@@ -14,8 +16,7 @@ public sealed record AuditLogFilter
 
     public void EnsureValid()
     {
-        if (Limit is < 1 or > MaxLimit)
-            throw new ArgumentOutOfRangeException(nameof(Limit), $"Limit must be between 1 and {MaxLimit}.");
+        Guard.AgainstOutOfRange(Limit, 1, MaxLimit, "Limit", nameof(Limit));
 
         if (FromUtc.HasValue && ToUtc.HasValue && ToUtc.Value < FromUtc.Value)
             throw new ArgumentException("End date/time cannot be earlier than start date/time.");

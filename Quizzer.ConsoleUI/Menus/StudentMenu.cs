@@ -23,13 +23,13 @@ public sealed class StudentMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader($"STUDENT DASHBOARD - {student.Name}");
+            ConsoleOutput.PrintHeader($"STUDENT DASHBOARD - {student.Name}");
             Console.WriteLine("1. Upcoming, Live Tests & Attempt History");
             Console.WriteLine("2. View Results & Leaderboard");
             Console.WriteLine("3. Profile & Security");
             Console.WriteLine("0. Logout");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
+            var choice = ConsoleInput.ReadLine("Select an option");
             switch (choice)
             {
                 case "1":
@@ -42,10 +42,10 @@ public sealed class StudentMenu
                     await _profileMenu.ShowAsync(student);
                     break;
                 case "0":
-                    ConsolePrompt.PrintInfo("Logged out.");
+                    ConsoleOutput.PrintInfo("Logged out.");
                     return;
                 default:
-                    ConsolePrompt.PrintError("Invalid option.");
+                    ConsoleOutput.PrintError("Invalid option.");
                     break;
             }
         }

@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Quizzer.Core.Entities;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Data.Configurations;
 
@@ -13,7 +14,7 @@ public sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
 
         builder.Property(q => q.QuestionText)
             .IsRequired()
-            .HasMaxLength(1000);
+            .HasMaxLength(QuestionDetails.MaxTextLength);
 
         builder.Property(q => q.Points)
             .IsRequired()

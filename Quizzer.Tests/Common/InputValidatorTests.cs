@@ -120,6 +120,14 @@ public sealed class InputValidatorTests
     }
 
     [Fact]
+    public void ValidateOptionalText_NullOrTooLong_HandlesCorrectly()
+    {
+        Assert.Equal(string.Empty, InputValidator.ValidateOptionalText(null, maxLength: 5, "Note", "note"));
+        Assert.Equal("hello", InputValidator.ValidateOptionalText("  hello  ", maxLength: 5, "Note", "note"));
+        Assert.Throws<ArgumentException>(() => InputValidator.ValidateOptionalText("123456", maxLength: 5, "Note", "note"));
+    }
+
+    [Fact]
     public void ValidateRequiredText_EnforcesMaxLength()
     {
         Assert.Equal("hello", InputValidator.ValidateRequiredText("  hello  ", maxLength: 10, "field"));

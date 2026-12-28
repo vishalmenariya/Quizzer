@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -34,8 +35,7 @@ public sealed class StudentAnswer
         Guid selectedOptionId,
         DateTime answeredAtUtc)
     {
-        if (selectedOptionId == Guid.Empty)
-            throw new ArgumentException("Selected option ID cannot be empty.", nameof(selectedOptionId));
+        Guard.AgainstEmpty(selectedOptionId, "Selected option ID", nameof(selectedOptionId));
 
         return new StudentAnswer(target, selectedOptionId, answeredAtUtc);
     }
@@ -47,8 +47,7 @@ public sealed class StudentAnswer
 
     public void ChangeSelection(Guid newOptionId, DateTime answeredAtUtc)
     {
-        if (newOptionId == Guid.Empty)
-            throw new ArgumentException("Selected option ID cannot be empty.", nameof(newOptionId));
+        Guard.AgainstEmpty(newOptionId, "Selected option ID", nameof(newOptionId));
 
         SelectedOptionId = newOptionId;
         AnsweredAtUtc = answeredAtUtc;

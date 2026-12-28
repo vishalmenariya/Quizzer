@@ -28,20 +28,16 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task GetAllTestsAsync_IncludesTestsAcrossTeachersWithCreatorNames()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var teacher1 = await SeedUserAsync("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var teacher2 = await SeedUserAsync("Bob", "bob@quizzer.com", UserRole.Teacher);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var teacher1 = await TestDataFactory.SeedUserAsync(_users, "Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var teacher2 = await TestDataFactory.SeedUserAsync(_users, "Bob", "bob@quizzer.com", UserRole.Teacher, _clock.UtcNow);
 
-        var t1 = new Test(
-            new TestMetadata("C# Test"),
-            teacher1.Id,
-            new TestSchedule(new TimeWindow(NowUtc.AddHours(1), NowUtc.AddHours(2)), 30, NowUtc),
-            NowUtc);
-        var t2 = new Test(
-            new TestMetadata("SQL Test"),
+        var t1 = TestDataFactory.CreateScheduledTest(teacher1.Id, "C# Test", NowUtc);
+        var t2 = TestDataFactory.CreateScheduledTest(
             teacher2.Id,
-            new TestSchedule(new TimeWindow(NowUtc.AddHours(3), NowUtc.AddHours(4)), 30, NowUtc),
-            NowUtc);
+            "SQL Test",
+            NowUtc,
+            schedule: TestDataFactory.CreateFutureSchedule(NowUtc, startInHours: 3));
         t2.Archive(teacher2, NowUtc);
 
         await _tests.AddAsync(t1);
@@ -57,16 +53,26 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task GetAllTestsAsync_ByStudent_ThrowsUnauthorizedRoleException()
     {
-        var student = await SeedUserAsync("Student", "s@quizzer.com", UserRole.Student);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         await Assert.ThrowsAsync<UnauthorizedRoleException>(() =>
             _service.GetAllTestsAsync(student.Id));
     }
 
     [Fact]
+    public async Task GetAllTestsAsync_DeactivatedAdmin_ThrowsAccountDeactivatedException()
+    {
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        admin.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GetAllTestsAsync(admin.Id));
+    }
+
+    [Fact]
     public async Task GetRecentAuditLogsAsync_OrdersNewestFirstAndFormatsActorLabels()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         await _auditLogs.AddAsync(AuditLog.ForSystem(
             new AuditEvent(AuditActions.AttemptAutoSubmitted, nameof(TestAttempt), Guid.NewGuid()),
             NowUtc.AddMinutes(-10)));
@@ -86,8 +92,8 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task QueryAuditLogsAsync_FiltersByActorActionAndDateWindow()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var teacher = await SeedUserAsync("Teacher", "t@quizzer.com", UserRole.Teacher);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Teacher", "t@quizzer.com", UserRole.Teacher, _clock.UtcNow);
 
         await _auditLogs.AddAsync(AuditLog.ForUser(
             teacher.Id,
@@ -120,7 +126,7 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task QueryAuditLogsAsync_FiltersByEntityType()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         await _auditLogs.AddAsync(AuditLog.ForUser(
             admin.Id,
             new AuditEvent(AuditActions.TopicCreated, nameof(Topic), Guid.NewGuid()),
@@ -139,7 +145,7 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task QueryAuditLogsAsync_InvertedDateRange_ThrowsArgumentException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         var filter = new AuditLogFilter { FromUtc = NowUtc, ToUtc = NowUtc.AddHours(-1) };
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -149,26 +155,9 @@ public sealed class AdminOversightServiceTests
     [Fact]
     public async Task GetRecentAuditLogsAsync_LimitAboveMax_ThrowsArgumentOutOfRangeException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             _service.GetRecentAuditLogsAsync(admin.Id, AuditLogFilter.MaxLimit + 1));
-    }
-
-    private async Task<User> SeedUserAsync(string name, string email, UserRole role)
-    {
-        var user = new User(new UserRegistration(name, email, "HASH:Pass@123", role), _clock.UtcNow);
-        await _users.AddAsync(user);
-        return user;
-    }
-
-    [Fact]
-    public async Task GetAllTestsAsync_DeactivatedAdmin_ThrowsAccountDeactivatedException()
-    {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        admin.Deactivate();
-
-        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
-            _service.GetAllTestsAsync(admin.Id));
     }
 }

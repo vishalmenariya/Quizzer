@@ -1,5 +1,5 @@
-﻿using Quizzer.Core.Enums;
-using Quizzer.Core.Exceptions;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Enums;
 
 namespace Quizzer.Core.ValueObjects;
 
@@ -15,28 +15,19 @@ public sealed record GenerateQuestionsRequest
     public decimal PointsPerQuestion { get; init; } = 1m;
     public string? FocusArea { get; init; }
 
+    public static string? NormalizeFocusArea(string? focusArea, string paramName = nameof(FocusArea))
+    {
+        var trimmed = InputValidator.ValidateOptionalText(focusArea, MaxFocusAreaLength, "Focus area", paramName);
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
     public void EnsureValid()
     {
-        if (TestId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(TestId));
-
-        if (TopicId == Guid.Empty)
-            throw new ArgumentException("Topic ID cannot be empty.", nameof(TopicId));
-
-        if (!Enum.IsDefined(Difficulty))
-            throw new ArgumentOutOfRangeException(nameof(Difficulty), "Invalid difficulty level.");
-
-        if (Count is < 1 or > MaxQuestionCount)
-            throw new ArgumentOutOfRangeException(
-                nameof(Count),
-                $"Question count must be between 1 and {MaxQuestionCount}.");
-
-        if (PointsPerQuestion <= 0m)
-            throw new InvalidQuestionException("Points per question must be greater than zero.");
-
-        if (!string.IsNullOrWhiteSpace(FocusArea) && FocusArea.Trim().Length > MaxFocusAreaLength)
-            throw new ArgumentException(
-                $"Focus area cannot exceed {MaxFocusAreaLength} characters.",
-                nameof(FocusArea));
+        Guard.AgainstEmpty(TestId, "Test ID", nameof(TestId));
+        Guard.AgainstEmpty(TopicId, "Topic ID", nameof(TopicId));
+        Guard.AgainstInvalidEnum(Difficulty, "Invalid difficulty level.", nameof(Difficulty));
+        Guard.AgainstOutOfRange(Count, 1, MaxQuestionCount, "Question count", nameof(Count));
+        QuestionDetails.EnsureValidPoints(PointsPerQuestion, "Points per question must be greater than zero.");
+        NormalizeFocusArea(FocusArea);
     }
 }

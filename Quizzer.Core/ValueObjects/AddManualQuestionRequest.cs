@@ -14,8 +14,7 @@ public sealed record AddManualQuestionRequest
         QuestionDetails details,
         IReadOnlyList<OptionInput> options)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(options);

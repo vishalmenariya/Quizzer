@@ -1,5 +1,4 @@
 ﻿using Quizzer.Core.Common;
-using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Services;
@@ -26,7 +25,7 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task CreateUserAsync_TeacherRole_CreatesAndAuditsWithoutExposingPasswordHash()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         var created = await _service.CreateUserAsync(
             admin.Id,
@@ -43,8 +42,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task CreateUserAsync_DuplicateEmail_ThrowsDuplicateEmailException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        await SeedUserAsync("Existing", "existing@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        await TestDataFactory.SeedUserAsync(_users, "Existing", "existing@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         await Assert.ThrowsAsync<DuplicateEmailException>(() =>
             _service.CreateUserAsync(
@@ -55,7 +54,7 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task CreateUserAsync_ByTeacher_ThrowsUnauthorizedRoleException()
     {
-        var teacher = await SeedUserAsync("Teacher", "teacher@quizzer.com", UserRole.Teacher);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Teacher", "teacher@quizzer.com", UserRole.Teacher, _clock.UtcNow);
 
         await Assert.ThrowsAsync<UnauthorizedRoleException>(() =>
             _service.CreateUserAsync(
@@ -66,8 +65,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task ChangeUserRoleAsync_PromoteStudentToTeacher_UpdatesAndAudits()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var student = await SeedUserAsync("Student", "s@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         var updated = await _service.ChangeUserRoleAsync(admin.Id, student.Id, UserRole.Teacher);
 
@@ -78,8 +77,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task ChangeUserRoleAsync_SameRole_IsIdempotentAndDoesNotAudit()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var student = await SeedUserAsync("Student", "s@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         await _service.ChangeUserRoleAsync(admin.Id, student.Id, UserRole.Student);
 
@@ -89,7 +88,7 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task ChangeUserRoleAsync_SelfDemotion_ThrowsSelfActionNotAllowedException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         await Assert.ThrowsAsync<SelfActionNotAllowedException>(() =>
             _service.ChangeUserRoleAsync(admin.Id, admin.Id, UserRole.Teacher));
@@ -98,7 +97,7 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task DeactivateUserAsync_SelfDeactivation_ThrowsSelfActionNotAllowedException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         await Assert.ThrowsAsync<SelfActionNotAllowedException>(() =>
             _service.DeactivateUserAsync(admin.Id, admin.Id));
@@ -107,8 +106,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task DeactivateUserAsync_AnotherActiveAdminExists_Succeeds()
     {
-        var admin1 = await SeedUserAsync("Admin One", "a1@quizzer.com", UserRole.Admin);
-        var admin2 = await SeedUserAsync("Admin Two", "a2@quizzer.com", UserRole.Admin);
+        var admin1 = await TestDataFactory.SeedUserAsync(_users, "Admin One", "a1@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var admin2 = await TestDataFactory.SeedUserAsync(_users, "Admin Two", "a2@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         await _service.DeactivateUserAsync(admin1.Id, admin2.Id);
 
@@ -119,8 +118,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task DeactivateUserAsync_AlreadyInactive_IsIdempotent()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var student = await SeedUserAsync("Student", "s@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
         await _service.DeactivateUserAsync(admin.Id, student.Id);
 
         await _service.DeactivateUserAsync(admin.Id, student.Id);
@@ -131,8 +130,8 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task ActivateUserAsync_DeactivatedUser_ReactivatesAndAudits()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var student = await SeedUserAsync("Student", "s@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
         student.Deactivate();
 
         await _service.ActivateUserAsync(admin.Id, student.Id);
@@ -144,9 +143,9 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task GetActiveUsersAsync_ExcludesDeactivatedUsers()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        var activeStudent = await SeedUserAsync("Active", "active@quizzer.com", UserRole.Student);
-        var inactiveStudent = await SeedUserAsync("Inactive", "inactive@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var activeStudent = await TestDataFactory.SeedUserAsync(_users, "Active", "active@quizzer.com", UserRole.Student, _clock.UtcNow);
+        var inactiveStudent = await TestDataFactory.SeedUserAsync(_users, "Inactive", "inactive@quizzer.com", UserRole.Student, _clock.UtcNow);
         inactiveStudent.Deactivate();
 
         var active = await _service.GetActiveUsersAsync(admin.Id);
@@ -159,7 +158,7 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task GetAllUsersAsync_DeactivatedAdmin_ThrowsAccountDeactivatedException()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
         admin.Deactivate();
 
         await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
@@ -169,9 +168,9 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task GetUsersByRoleAsync_FiltersStrictlyByRole()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
-        await SeedUserAsync("Teacher One", "t1@quizzer.com", UserRole.Teacher);
-        await SeedUserAsync("Student One", "s1@quizzer.com", UserRole.Student);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        await TestDataFactory.SeedUserAsync(_users, "Teacher One", "t1@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        await TestDataFactory.SeedUserAsync(_users, "Student One", "s1@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         var teachers = await _service.GetUsersByRoleAsync(admin.Id, UserRole.Teacher);
 
@@ -182,18 +181,11 @@ public sealed class AdminUserServiceTests
     [Fact]
     public async Task GetUserByEmailAsync_UnknownEmail_ThrowsUserNotFoundExceptionWithEmail()
     {
-        var admin = await SeedUserAsync("Admin", "admin@quizzer.com", UserRole.Admin);
+        var admin = await TestDataFactory.SeedUserAsync(_users, "Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
 
         var ex = await Assert.ThrowsAsync<UserNotFoundException>(() =>
             _service.GetUserByEmailAsync(admin.Id, "missing@quizzer.com"));
 
         Assert.Contains("missing@quizzer.com", ex.Message);
-    }
-
-    private async Task<User> SeedUserAsync(string name, string email, UserRole role)
-    {
-        var user = new User(new UserRegistration(name, email, "HASH:Pass@123", role), _clock.UtcNow);
-        await _users.AddAsync(user);
-        return user;
     }
 }

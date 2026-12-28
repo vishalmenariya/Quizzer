@@ -12,15 +12,15 @@ public static class MenuRunner
         }
         catch (InputCancelledException)
         {
-            ConsolePrompt.PrintInfo("Cancelled.");
+            ConsoleOutput.PrintInfo("Cancelled.");
             return;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {
-            ConsolePrompt.PrintError(ex.Message);
+            ConsoleOutput.PrintError(ex.Message);
         }
 
-        ConsolePrompt.Pause();
+        ConsoleOutput.Pause();
     }
 
     public static async Task<T?> TryRunAsync<T>(Func<Task<T?>> action) where T : class
@@ -31,13 +31,13 @@ public static class MenuRunner
         }
         catch (InputCancelledException)
         {
-            ConsolePrompt.PrintInfo("Cancelled.");
+            ConsoleOutput.PrintInfo("Cancelled.");
             return null;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentException)
         {
-            ConsolePrompt.PrintError(ex.Message);
-            ConsolePrompt.Pause();
+            ConsoleOutput.PrintError(ex.Message);
+            ConsoleOutput.Pause();
             return null;
         }
     }

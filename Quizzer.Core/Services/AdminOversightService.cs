@@ -46,8 +46,7 @@ public sealed class AdminOversightService : IAdminOversightService
     public async Task<IReadOnlyList<AuditLogEntryView>> GetRecentAuditLogsAsync(Guid adminId, int count)
     {
         await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "view audit logs");
-        if (count is < 1 or > AuditLogFilter.MaxLimit)
-            throw new ArgumentOutOfRangeException(nameof(count), $"Count must be between 1 and {AuditLogFilter.MaxLimit}.");
+        Guard.AgainstOutOfRange(count, 1, AuditLogFilter.MaxLimit, "Count", nameof(count));
 
         var logs = await _auditLogs.GetRecentAsync(count);
         return logs.Select(MapToEntryView).ToList();

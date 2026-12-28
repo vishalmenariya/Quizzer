@@ -18,13 +18,13 @@ public sealed class InMemoryUserRepository : IUserRepository
         Task.FromResult(_users.Any(u => u.Email == normalizedEmail));
 
     public Task<IReadOnlyList<User>> GetAllAsync() =>
-        Task.FromResult<IReadOnlyList<User>>(_users.OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+        Task.FromResult<IReadOnlyList<User>>(OrderedUsers().ToList());
 
     public Task<IReadOnlyList<User>> GetActiveAsync() =>
-        Task.FromResult<IReadOnlyList<User>>(_users.Where(u => u.IsActive).OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+        Task.FromResult<IReadOnlyList<User>>(OrderedUsers().Where(u => u.IsActive).ToList());
 
     public Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role) =>
-        Task.FromResult<IReadOnlyList<User>>(_users.Where(u => u.Role == role).OrderBy(u => u.Name).ThenBy(u => u.Email).ToList());
+        Task.FromResult<IReadOnlyList<User>>(OrderedUsers().Where(u => u.Role == role).ToList());
 
     public Task<int> CountActiveByRoleAsync(UserRole role) =>
         Task.FromResult(_users.Count(u => u.Role == role && u.IsActive));
@@ -36,4 +36,7 @@ public sealed class InMemoryUserRepository : IUserRepository
     }
 
     public Task UpdateAsync(User user) => Task.CompletedTask;
+
+    private IEnumerable<User> OrderedUsers() =>
+        _users.OrderBy(u => u.Name).ThenBy(u => u.Email);
 }

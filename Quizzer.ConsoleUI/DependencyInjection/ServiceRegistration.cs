@@ -19,18 +19,42 @@ public static class ServiceRegistration
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        return services
+            .AddDatabase(configuration)
+            .AddInfrastructure()
+            .AddGeminiClient(configuration)
+            .AddRepositories()
+            .AddApplicationServices()
+            .AddConsoleUi();
+    }
+
+    private static IServiceCollection AddDatabase(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException(
                 "Connection string 'DefaultConnection' is missing in appsettings.json.");
 
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlServer(connectionString));
+        services.AddScoped<DatabaseSeeder>();
 
+        return services;
+    }
+
+    private static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        return services;
+    }
 
-        var geminiOptions = BuildGeminiOptions(configuration);
-        services.AddSingleton(geminiOptions);
+    private static IServiceCollection AddGeminiClient(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddSingleton(BuildGeminiOptions(configuration));
         services.AddSingleton(_ => new HttpClient(new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(15)
@@ -40,12 +64,22 @@ public static class ServiceRegistration
         });
         services.AddSingleton<IAiQuestionGenerator, GeminiQuestionGenerator>();
 
+        return services;
+    }
+
+    private static IServiceCollection AddRepositories(this IServiceCollection services)
+    {
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<ITestAttemptRepository, TestAttemptRepository>();
         services.AddScoped<ITopicRepository, TopicRepository>();
         services.AddScoped<ITestRepository, TestRepository>();
 
+        return services;
+    }
+
+    private static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    {
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ITeacherTestService, TeacherTestService>();
@@ -55,18 +89,22 @@ public static class ServiceRegistration
         services.AddScoped<IAdminOversightService, AdminOversightService>();
         services.AddScoped<IAiQuestionService, AiQuestionService>();
 
-        services.AddScoped<DatabaseSeeder>();
+        return services;
+    }
+
+    private static IServiceCollection AddConsoleUi(this IServiceCollection services)
+    {
+        services.AddScoped<QuizzerApp>();
         services.AddScoped<AuthMenu>();
         services.AddScoped<ProfileMenu>();
         services.AddScoped<StudentMenu>();
+        services.AddScoped<StudentTestMenu>();
+        services.AddScoped<StudentResultsMenu>();
         services.AddScoped<TeacherMenu>();
-        services.AddScoped<AdminMenu>();
-        services.AddScoped<QuizzerApp>();
         services.AddScoped<TeacherTestMenu>();
         services.AddScoped<TeacherReportsMenu>();
         services.AddScoped<TeacherAiQuestionsMenu>();
-        services.AddScoped<StudentTestMenu>();
-        services.AddScoped<StudentResultsMenu>();
+        services.AddScoped<AdminMenu>();
         services.AddScoped<AdminUsersMenu>();
         services.AddScoped<AdminAuditMenu>();
 
@@ -76,22 +114,29 @@ public static class ServiceRegistration
     private static GeminiOptions BuildGeminiOptions(IConfiguration configuration)
     {
         var section = configuration.GetSection(GeminiOptions.SectionName);
-        var envApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-        var apiKey = !string.IsNullOrWhiteSpace(envApiKey)
-            ? envApiKey.Trim()
-            : (section["ApiKey"] ?? string.Empty).Trim();
-
-        var timeoutRaw = section["TimeoutSeconds"];
-        var timeoutSeconds = int.TryParse(timeoutRaw, out var parsed) && parsed > 0
-            ? parsed
-            : GeminiOptions.DefaultTimeoutSeconds;
 
         return new GeminiOptions
         {
-            ApiKey = apiKey,
+            ApiKey = ResolveGeminiApiKey(section),
             Model = section["Model"]?.Trim() ?? GeminiOptions.DefaultModel,
             BaseUrl = section["BaseUrl"]?.Trim() ?? GeminiOptions.DefaultBaseUrl,
-            TimeoutSeconds = timeoutSeconds
+            TimeoutSeconds = ParseTimeoutSeconds(section)
         };
+    }
+
+    private static string ResolveGeminiApiKey(IConfigurationSection section)
+    {
+        var envApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        return !string.IsNullOrWhiteSpace(envApiKey)
+            ? envApiKey.Trim()
+            : (section["ApiKey"] ?? string.Empty).Trim();
+    }
+
+    private static int ParseTimeoutSeconds(IConfigurationSection section)
+    {
+        var timeoutRaw = section["TimeoutSeconds"];
+        return int.TryParse(timeoutRaw, out var parsed) && parsed > 0
+            ? parsed
+            : GeminiOptions.DefaultTimeoutSeconds;
     }
 }

@@ -43,8 +43,7 @@ public sealed class AdminUserService : IAdminUserService
     public async Task<IReadOnlyList<AdminUserView>> GetUsersByRoleAsync(Guid adminId, UserRole role)
     {
         await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "filter users by role");
-        if (!Enum.IsDefined(role))
-            throw new ArgumentOutOfRangeException(nameof(role), "Invalid user role.");
+        Guard.AgainstInvalidEnum(role, "Invalid user role.", nameof(role));
 
         var users = await _users.GetByRoleAsync(role);
         return users.Select(MapToView).ToList();
@@ -87,8 +86,7 @@ public sealed class AdminUserService : IAdminUserService
     public async Task<AdminUserView> ChangeUserRoleAsync(Guid adminId, Guid targetUserId, UserRole newRole)
     {
         var admin = await ServiceGuards.FindAuthorizedAdminAsync(_users, adminId, "change user roles");
-        if (!Enum.IsDefined(newRole))
-            throw new ArgumentOutOfRangeException(nameof(newRole), "Invalid user role.");
+        Guard.AgainstInvalidEnum(newRole, "Invalid user role.", nameof(newRole));
 
         var target = await FindRequiredUserAsync(targetUserId);
         if (target.Id == admin.Id)
@@ -170,7 +168,7 @@ public sealed class AdminUserService : IAdminUserService
 
     private async Task<User> FindRequiredUserAsync(Guid userId)
     {
-        ServiceGuards.EnsureNotEmpty(userId, "Target user ID", nameof(userId));
+        Guard.AgainstEmpty(userId, "Target user ID", nameof(userId));
 
         return await _users.FindByIdAsync(userId)
             ?? throw new UserNotFoundException(userId);

@@ -1,235 +1,136 @@
 ﻿using System.Globalization;
-using System.Text;
 using Quizzer.Core.Common;
 
 namespace Quizzer.ConsoleUI.Helpers;
 
 public static class ConsolePrompt
 {
-    public const string CancelCommand = "/cancel";
-    public const string DateTimeFormat = "yyyy-MM-dd HH:mm";
-    public const string DateTimeWithSecondsFormat = "yyyy-MM-dd HH:mm:ss";
-
-    public static void PrintHeader(string title)
+    // Selection & confirmation
+    public static T? SelectOrCancel<T>(
+        IReadOnlyList<T> items,
+        string itemLabel,
+        Action<T, int> printItem) where T : class
     {
-        Console.WriteLine();
-        Console.WriteLine($"=== {title} ===");
+        for (var i = 0; i < items.Count; i++)
+            printItem(items[i], i + 1);
+
+        var index = ReadIndexInRange($"{itemLabel} number (0 to cancel)", 0, items.Count);
+        return index == 0 ? null : items[index - 1];
     }
 
-    public static void PrintSuccess(string message) => PrintColored(message, ConsoleColor.Green);
-
-    public static void PrintError(string message) => PrintColored(message, ConsoleColor.Red);
-
-    public static void PrintInfo(string message) => PrintColored(message, ConsoleColor.Cyan);
-
-    public static void PrintCancelHint() => PrintInfo($"Type {CancelCommand} at any prompt to cancel.");
-
-    public static bool IsCancelCommand(string input) =>
-        string.Equals(input.Trim(), CancelCommand, StringComparison.OrdinalIgnoreCase);
-
-    public static void ThrowIfCancelled(string input)
+    public static bool ConfirmAction(string prompt)
     {
-        if (IsCancelCommand(input))
-            throw new InputCancelledException();
-    }
+        if (ReadConfirmation(prompt))
+            return true;
 
-    public static string ReadLine(string label)
-    {
-        Console.Write($"{label}: ");
-        return (Console.ReadLine() ?? string.Empty).Trim();
-    }
-
-    public static string ReadRequired(string label)
-    {
-        while (true)
-        {
-            var value = ReadLine(label);
-            ThrowIfCancelled(value);
-
-            if (!string.IsNullOrWhiteSpace(value))
-                return value;
-
-            PrintError($"{label} cannot be empty.");
-        }
-    }
-
-    public static string? ReadOptionalTrimmed(string label)
-    {
-        var raw = ReadLine(label);
-        ThrowIfCancelled(raw);
-        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        ConsoleOutput.PrintInfo("Cancelled.");
+        return false;
     }
 
     public static bool ReadConfirmation(string prompt)
     {
-        var raw = ReadLine($"{prompt} (y/n)");
-        ThrowIfCancelled(raw);
+        var raw = ConsoleInput.ReadLine($"{prompt} (y/n)");
+        ConsoleInput.ThrowIfCancelled(raw);
         return raw.Equals("y", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static int ReadIndexInRange(string label, int min, int max)
+    // Typed parsing
+    public static int ReadIndexInRange(string label, int min, int max) =>
+        ReadRequiredParsed<int>(
+            label,
+            (string raw, out int value) => TryParseIntInRange(raw, min, max, out value),
+            $"Enter a whole number between {min} and {max}.");
+
+    public static int ReadOptionalIndexInRange(string label, int min, int max, int defaultValue) =>
+        ReadOptionalParsed<int>(
+            label,
+            (string raw, out int value) => TryParseIntInRange(raw, min, max, out value),
+            defaultValue,
+            $"Enter a whole number between {min} and {max}, press Enter for default, or type {ConsoleInput.CancelCommand}.");
+
+    public static decimal ReadPositiveDecimal(string label) =>
+        ReadRequiredParsed<decimal>(label, TryParsePositiveDecimal, "Enter a number greater than 0.");
+
+    public static decimal ReadOptionalPositiveDecimal(string label, decimal defaultValue) =>
+        ReadOptionalParsed<decimal>(
+            label,
+            TryParsePositiveDecimal,
+            defaultValue,
+            $"Enter a number greater than 0, press Enter to keep current, or type {ConsoleInput.CancelCommand}.");
+
+    public static DateTime ReadLocalDateTimeAsUtc(string label) =>
+        ReadRequiredParsed<DateTime>(
+            label,
+            TryParseLocalDateTime,
+            $"Invalid date/time format. Use {ConsoleFormat.DateTimeFormat}.");
+
+    public static DateTime? ReadOptionalLocalDateTimeAsUtc(string label) =>
+        ReadOptionalParsed<DateTime?>(
+            label,
+            TryParseNullableDateTime,
+            null,
+            $"Invalid date/time format. Use {ConsoleFormat.DateTimeFormat}, press Enter to skip, or type {ConsoleInput.CancelCommand}.");
+
+    private delegate bool TryParser<T>(string input, out T value);
+
+    private static T ReadRequiredParsed<T>(string label, TryParser<T> parser, string errorMessage)
     {
         while (true)
         {
-            var raw = ReadRequired(label);
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
+            var raw = ConsoleInput.ReadRequired(label);
+            if (parser(raw, out var value))
                 return value;
-            }
 
-            PrintError($"Enter a whole number between {min} and {max}.");
+            ConsoleOutput.PrintError(errorMessage);
         }
     }
 
-    public static int ReadOptionalIndexInRange(string label, int min, int max, int defaultValue)
+    private static T ReadOptionalParsed<T>(
+        string label,
+        TryParser<T> parser,
+        T defaultValue,
+        string errorMessage)
     {
         while (true)
         {
-            var raw = ReadLine(label);
-            ThrowIfCancelled(raw);
+            var raw = ConsoleInput.ReadLine(label);
+            ConsoleInput.ThrowIfCancelled(raw);
 
             if (string.IsNullOrWhiteSpace(raw))
                 return defaultValue;
 
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
-                && value >= min && value <= max)
-            {
-                return value;
-            }
-
-            PrintError($"Enter a whole number between {min} and {max}, press Enter for default, or type {CancelCommand}.");
-        }
-    }
-
-    public static decimal ReadPositiveDecimal(string label)
-    {
-        while (true)
-        {
-            var raw = ReadRequired(label);
-            if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
+            if (parser(raw, out var value))
                 return value;
 
-            PrintError("Enter a number greater than 0.");
+            ConsoleOutput.PrintError(errorMessage);
         }
     }
 
-    public static decimal ReadOptionalPositiveDecimal(string label, decimal defaultValue)
+    private static bool TryParseIntInRange(string raw, int min, int max, out int value) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
+        && value >= min && value <= max;
+
+    private static bool TryParsePositiveDecimal(string raw, out decimal value) =>
+        decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+        && value > 0m;
+
+    private static bool TryParseNullableDateTime(string raw, out DateTime? utc)
     {
-        while (true)
+        if (TryParseLocalDateTime(raw, out var parsed))
         {
-            var raw = ReadLine(label);
-            ThrowIfCancelled(raw);
-
-            if (string.IsNullOrWhiteSpace(raw))
-                return defaultValue;
-
-            if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
-                return value;
-
-            PrintError($"Enter a number greater than 0, press Enter to keep current, or type {CancelCommand}.");
+            utc = parsed;
+            return true;
         }
-    }
 
-    public static DateTime ReadLocalDateTimeAsUtc(string label)
-    {
-        while (true)
-        {
-            var raw = ReadRequired(label);
-            if (TryParseLocalDateTime(raw, out var utc))
-                return utc;
-
-            PrintError($"Invalid date/time format. Use {DateTimeFormat}.");
-        }
-    }
-
-    public static DateTime? ReadOptionalLocalDateTimeAsUtc(string label)
-    {
-        while (true)
-        {
-            var raw = ReadLine(label);
-            ThrowIfCancelled(raw);
-
-            if (string.IsNullOrWhiteSpace(raw))
-                return null;
-
-            if (TryParseLocalDateTime(raw, out var utc))
-                return utc;
-
-            PrintError($"Invalid date/time format. Use {DateTimeFormat}, press Enter to skip, or type {CancelCommand}.");
-        }
-    }
-
-    public static string ReadPassword(string label)
-    {
-        while (true)
-        {
-            Console.Write($"{label}: ");
-            var password = CaptureMaskedInput();
-            ThrowIfCancelled(password);
-
-            if (!string.IsNullOrWhiteSpace(password))
-                return password;
-
-            PrintError("Password cannot be empty.");
-        }
-    }
-
-    public static string ReadValidated(string label, Func<string, string> validator)
-    {
-        return ReadUntilValid(label, ReadRequired, validator);
-    }
-
-    public static string ReadOptionalValidated(string label, Func<string, string> validator, string defaultValue)
-    {
-        while (true)
-        {
-            var raw = ReadLine(label);
-            ThrowIfCancelled(raw);
-
-            if (string.IsNullOrWhiteSpace(raw))
-                return defaultValue;
-
-            try
-            {
-                return validator(raw);
-            }
-            catch (ArgumentException ex)
-            {
-                PrintError(StripParameterSuffix(ex.Message));
-            }
-        }
-    }
-
-    public static string ReadValidatedPassword(string label, Func<string, string> validator)
-    {
-        return ReadUntilValid(label, ReadPassword, validator);
-    }
-
-    public static string ReadNewPassword(string label = "Password")
-    {
-        PrintInfo("Password rule: 8-64 chars with uppercase, lowercase, digit, special char, and no spaces.");
-        return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
-    }
-
-    public static string StripParameterSuffix(string message)
-    {
-        var suffixIndex = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
-        return suffixIndex >= 0 ? message[..suffixIndex] : message;
-    }
-
-    public static void Pause()
-    {
-        Console.WriteLine();
-        Console.Write("Press Enter to continue...");
-        Console.ReadLine();
+        utc = null;
+        return false;
     }
 
     private static bool TryParseLocalDateTime(string raw, out DateTime utc)
     {
         if (DateTime.TryParseExact(
                 raw,
-                DateTimeFormat,
+                ConsoleFormat.DateTimeFormat,
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeLocal,
                 out var localDateTime))
@@ -242,42 +143,38 @@ public static class ConsolePrompt
         return false;
     }
 
-    private static string CaptureMaskedInput()
+    // Validated input
+    public static string ReadName(string label = "Full name") =>
+        ReadValidated(label, v => InputValidator.ValidateName(v));
+
+    public static string ReadEmail(string label = "Email") =>
+        ReadValidated(label, v => InputValidator.ValidateAndNormalizeEmail(v));
+
+    public static string ReadNewPassword(string label = "Password")
     {
-        if (Console.IsInputRedirected)
-            return Console.ReadLine() ?? string.Empty;
-
-        var chars = new StringBuilder();
-        while (true)
-        {
-            var key = Console.ReadKey(intercept: true);
-            if (key.Key == ConsoleKey.Enter)
-            {
-                Console.WriteLine();
-                return chars.ToString();
-            }
-
-            if (key.Key == ConsoleKey.Backspace && chars.Length > 0)
-            {
-                chars.Length--;
-                Console.Write("\b \b");
-                continue;
-            }
-
-            if (!char.IsControl(key.KeyChar))
-            {
-                chars.Append(key.KeyChar);
-                Console.Write('*');
-            }
-        }
+        ConsoleOutput.PrintInfo("Password rule: 8-64 chars with uppercase, lowercase, digit, special char, and no spaces.");
+        return ReadValidatedPassword(label, v => InputValidator.ValidatePassword(v));
     }
 
-    private static void PrintColored(string message, ConsoleColor color)
+    public static string ReadValidated(string label, Func<string, string> validator) =>
+        ReadUntilValid(label, ConsoleInput.ReadRequired, validator);
+
+    public static string ReadValidatedPassword(string label, Func<string, string> validator) =>
+        ReadUntilValid(label, ConsoleInput.ReadPassword, validator);
+
+    public static string ReadOptionalValidated(string label, Func<string, string> validator, string defaultValue)
     {
-        var previous = Console.ForegroundColor;
-        Console.ForegroundColor = color;
-        Console.WriteLine(message);
-        Console.ForegroundColor = previous;
+        while (true)
+        {
+            var raw = ConsoleInput.ReadLine(label);
+            ConsoleInput.ThrowIfCancelled(raw);
+
+            if (string.IsNullOrWhiteSpace(raw))
+                return defaultValue;
+
+            if (TryValidate(raw, validator, out var valid))
+                return valid;
+        }
     }
 
     private static string ReadUntilValid(
@@ -287,15 +184,23 @@ public static class ConsolePrompt
     {
         while (true)
         {
-            var input = reader(label);
-            try
-            {
-                return validator(input);
-            }
-            catch (ArgumentException ex)
-            {
-                PrintError(StripParameterSuffix(ex.Message));
-            }
+            if (TryValidate(reader(label), validator, out var valid))
+                return valid;
+        }
+    }
+
+    private static bool TryValidate(string input, Func<string, string> validator, out string valid)
+    {
+        try
+        {
+            valid = validator(input);
+            return true;
+        }
+        catch (ArgumentException ex)
+        {
+            ConsoleOutput.PrintError(ConsoleFormat.StripParameterSuffix(ex.Message));
+            valid = string.Empty;
+            return false;
         }
     }
 }

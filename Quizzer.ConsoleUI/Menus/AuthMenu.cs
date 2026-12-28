@@ -1,5 +1,4 @@
 ﻿using Quizzer.ConsoleUI.Helpers;
-using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Interfaces;
@@ -20,61 +19,58 @@ public sealed class AuthMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader("QUIZZER - WELCOME");
+            ConsoleOutput.PrintHeader("QUIZZER - WELCOME");
             Console.WriteLine("1. Login");
             Console.WriteLine("2. Register (Student)");
             Console.WriteLine("0. Exit");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
-            switch (choice)
+            var choice = ConsoleInput.ReadLine("Select an option");
+            if (choice == "0")
+                return null;
+
+            var action = ResolveAction(choice);
+            if (action is null)
             {
-                case "1":
-                    var loggedInUser = await MenuRunner.TryRunAsync(LoginAsync);
-                    if (loggedInUser is not null)
-                        return loggedInUser;
-                    break;
-
-                case "2":
-                    var registeredUser = await MenuRunner.TryRunAsync(RegisterAsync);
-                    if (registeredUser is not null)
-                        return registeredUser;
-                    break;
-
-                case "0":
-                    return null;
-
-                default:
-                    ConsolePrompt.PrintError("Invalid option. Choose 0, 1, or 2.");
-                    break;
+                ConsoleOutput.PrintError("Invalid option. Choose 0, 1, or 2.");
+                continue;
             }
+
+            var user = await MenuRunner.TryRunAsync(action);
+            if (user is not null)
+                return user;
         }
     }
 
+    private Func<Task<User?>>? ResolveAction(string choice) => choice switch
+    {
+        "1" => LoginAsync,
+        "2" => RegisterAsync,
+        _ => null
+    };
+
     private async Task<User?> LoginAsync()
     {
-        ConsolePrompt.PrintHeader("LOGIN");
-        ConsolePrompt.PrintCancelHint();
+        ConsoleOutput.PrintFormHeader("LOGIN");
 
-        var email = ConsolePrompt.ReadValidated("Email", v => InputValidator.ValidateAndNormalizeEmail(v));
-        var password = ConsolePrompt.ReadPassword("Password");
+        var email = ConsolePrompt.ReadEmail();
+        var password = ConsoleInput.ReadPassword("Password");
 
         var user = await _authService.LoginAsync(new LoginCredentials(email, password));
-        ConsolePrompt.PrintSuccess($"Welcome back, {user.Name} ({user.Role})!");
+        ConsoleOutput.PrintSuccess($"Welcome back, {user.Name} ({user.Role})!");
         return user;
     }
 
     private async Task<User?> RegisterAsync()
     {
-        ConsolePrompt.PrintHeader("REGISTER");
-        ConsolePrompt.PrintCancelHint();
+        ConsoleOutput.PrintFormHeader("REGISTER");
 
-        var name = ConsolePrompt.ReadValidated("Full name", v => InputValidator.ValidateName(v));
-        var email = ConsolePrompt.ReadValidated("Email", v => InputValidator.ValidateAndNormalizeEmail(v));
+        var name = ConsolePrompt.ReadName();
+        var email = ConsolePrompt.ReadEmail();
         var password = ConsolePrompt.ReadNewPassword();
 
         var request = new RegisterUserRequest(name, email, password, UserRole.Student);
         var user = await _authService.RegisterAsync(request);
-        ConsolePrompt.PrintSuccess($"Account created! Signed in as {user.Name} ({user.Role}).");
+        ConsoleOutput.PrintSuccess($"Account created! Signed in as {user.Name} ({user.Role}).");
         return user;
     }
 }

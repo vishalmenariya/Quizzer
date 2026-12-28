@@ -23,13 +23,13 @@ public sealed class AdminMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader($"ADMIN DASHBOARD - {admin.Name}");
+            ConsoleOutput.PrintHeader($"ADMIN DASHBOARD - {admin.Name}");
             Console.WriteLine("1. Manage Users & Roles");
             Console.WriteLine("2. View All Tests & Audit Logs");
             Console.WriteLine("3. Profile & Security");
             Console.WriteLine("0. Logout");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
+            var choice = ConsoleInput.ReadLine("Select an option");
             switch (choice)
             {
                 case "1":
@@ -42,10 +42,10 @@ public sealed class AdminMenu
                     await _profileMenu.ShowAsync(admin);
                     break;
                 case "0":
-                    ConsolePrompt.PrintInfo("Logged out.");
+                    ConsoleOutput.PrintInfo("Logged out.");
                     return;
                 default:
-                    ConsolePrompt.PrintError("Invalid option.");
+                    ConsoleOutput.PrintError("Invalid option.");
                     break;
             }
         }

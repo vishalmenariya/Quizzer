@@ -1,5 +1,6 @@
 ﻿using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
+using Quizzer.Core.Enums;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
 
@@ -21,6 +22,12 @@ internal sealed class AttemptAutoSubmitter
         _clock = clock;
     }
 
+    public Task<int> SyncExpiredForStudentAsync(IReadOnlyList<TestAttempt> attempts) =>
+        SyncExpiredAsync(attempts, a => a.Test);
+
+    public Task<int> SyncExpiredForTestAsync(IReadOnlyList<TestAttempt> attempts, Test test) =>
+        SyncExpiredAsync(attempts, _ => test);
+
     public async Task AutoSubmitAsync(TestAttempt attempt, Test test, DateTime effectiveDeadlineUtc)
     {
         var finalScore = test.CalculateScore(attempt);
@@ -37,5 +44,26 @@ internal sealed class AttemptAutoSubmitter
                 nameof(TestAttempt),
                 attempt.Id,
                 $"TestId: {test.Id}, StudentId: {attempt.StudentId}, Score: {finalScore}"));
+    }
+
+    private async Task<int> SyncExpiredAsync(
+        IReadOnlyList<TestAttempt> attempts,
+        Func<TestAttempt, Test> testSelector)
+    {
+        var now = _clock.UtcNow;
+        var finalizedCount = 0;
+
+        foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.InProgress))
+        {
+            var test = testSelector(attempt);
+            var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
+            if (now <= deadline)
+                continue;
+
+            await AutoSubmitAsync(attempt, test, deadline);
+            finalizedCount++;
+        }
+
+        return finalizedCount;
     }
 }

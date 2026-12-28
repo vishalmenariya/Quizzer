@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Exceptions;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Exceptions;
 
 namespace Quizzer.Core.ValueObjects;
 
@@ -11,14 +12,9 @@ public sealed record SaveAiQuestionsRequest
 
     public void EnsureValid()
     {
-        if (TestId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(TestId));
-
-        if (TopicId == Guid.Empty)
-            throw new ArgumentException("Topic ID cannot be empty.", nameof(TopicId));
-
-        if (PointsPerQuestion <= 0m)
-            throw new InvalidQuestionException("Points per question must be greater than zero.");
+        Guard.AgainstEmpty(TestId, "Test ID", nameof(TestId));
+        Guard.AgainstEmpty(TopicId, "Topic ID", nameof(TopicId));
+        QuestionDetails.EnsureValidPoints(PointsPerQuestion, "Points per question must be greater than zero.");
 
         if (Drafts is null || Drafts.Count == 0)
             throw new InvalidQuestionException("Select at least one generated question to save.");

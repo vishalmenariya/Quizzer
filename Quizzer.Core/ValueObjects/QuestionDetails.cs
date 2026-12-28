@@ -5,7 +5,7 @@ namespace Quizzer.Core.ValueObjects;
 
 public sealed record QuestionDetails
 {
-    private const int MaxTextLength = 1000;
+    public const int MaxTextLength = 1000;
 
     public Guid TopicId { get; }
     public string Text { get; }
@@ -13,9 +13,7 @@ public sealed record QuestionDetails
 
     public QuestionDetails(Guid topicId, string text, decimal points)
     {
-        if (topicId == Guid.Empty)
-            throw new ArgumentException("Topic ID cannot be empty.", nameof(topicId));
-
+        Guard.AgainstEmpty(topicId, "Topic ID", nameof(topicId));
         EnsureValidPoints(points);
 
         TopicId = topicId;
@@ -23,9 +21,11 @@ public sealed record QuestionDetails
         Points = points;
     }
 
-    private static void EnsureValidPoints(decimal points)
+    public static void EnsureValidPoints(
+        decimal points,
+        string message = "Question points must be greater than zero.")
     {
-        if (points <= 0)
-            throw new InvalidQuestionException("Question points must be greater than zero.");
+        if (points <= 0m)
+            throw new InvalidQuestionException(message);
     }
 }

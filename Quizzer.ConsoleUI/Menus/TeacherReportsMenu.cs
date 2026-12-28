@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using Quizzer.ConsoleUI.Helpers;
+﻿using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Interfaces;
@@ -26,12 +25,12 @@ public sealed class TeacherReportsMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader($"TEST REPORTS & ACCURACY - {teacher.Name}");
+            ConsoleOutput.PrintHeader($"TEST REPORTS & ACCURACY - {teacher.Name}");
             Console.WriteLine("1. View Test Report & Topic Accuracy");
             Console.WriteLine("2. View Test Leaderboard");
             Console.WriteLine("0. Back");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
+            var choice = ConsoleInput.ReadLine("Select an option");
             switch (choice)
             {
                 case "1":
@@ -43,7 +42,7 @@ public sealed class TeacherReportsMenu
                 case "0":
                     return;
                 default:
-                    ConsolePrompt.PrintError("Invalid option.");
+                    ConsoleOutput.PrintError("Invalid option.");
                     break;
             }
         }
@@ -80,21 +79,16 @@ public sealed class TeacherReportsMenu
         var tests = await _teacherTestService.GetAllTestsByTeacherAsync(teacher.Id);
         if (tests.Count == 0)
         {
-            ConsolePrompt.PrintInfo("You have not created any tests yet.");
+            ConsoleOutput.PrintInfo("You have not created any tests yet.");
             return null;
         }
 
         var now = _clock.UtcNow;
-        ConsolePrompt.PrintHeader("SELECT A TEST");
-        for (var i = 0; i < tests.Count; i++)
-        {
-            var t = tests[i];
-            var startLocal = t.Schedule.StartTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
-            Console.WriteLine($"{i + 1}. {t.Title} | {t.GetStatus(now)} | {startLocal} | {t.Questions.Count} Qs");
-        }
-
-        ConsolePrompt.PrintCancelHint();
-        var index = ConsolePrompt.ReadIndexInRange("Test number (0 to cancel)", 0, tests.Count);
-        return index == 0 ? null : tests[index - 1];
+        ConsoleOutput.PrintFormHeader("SELECT A TEST");
+        return ConsolePrompt.SelectOrCancel(
+            tests,
+            "Test",
+            (t, n) => Console.WriteLine(
+                $"{n}. {t.Title} | {t.GetStatus(now)} | {ConsoleFormat.FormatLocalDateTime(t.Schedule.StartTimeUtc)} | {t.Questions.Count} Qs"));
     }
 }

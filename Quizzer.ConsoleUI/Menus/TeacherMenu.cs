@@ -26,14 +26,14 @@ public sealed class TeacherMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader($"TEACHER DASHBOARD - {teacher.Name}");
+            ConsoleOutput.PrintHeader($"TEACHER DASHBOARD - {teacher.Name}");
             Console.WriteLine("1. Manage Tests & Manual Questions");
             Console.WriteLine("2. View Test Reports & Accuracy");
             Console.WriteLine("3. Generate Questions with AI");
             Console.WriteLine("4. Profile & Security");
             Console.WriteLine("0. Logout");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
+            var choice = ConsoleInput.ReadLine("Select an option");
             switch (choice)
             {
                 case "1":
@@ -49,10 +49,10 @@ public sealed class TeacherMenu
                     await _profileMenu.ShowAsync(teacher);
                     break;
                 case "0":
-                    ConsolePrompt.PrintInfo("Logged out.");
+                    ConsoleOutput.PrintInfo("Logged out.");
                     return;
                 default:
-                    ConsolePrompt.PrintError("Invalid option.");
+                    ConsoleOutput.PrintError("Invalid option.");
                     break;
             }
         }

@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Quizzer.Core.Common;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
 using Quizzer.Core.ValueObjects;
@@ -17,10 +18,10 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
         PropertyNameCaseInsensitive = true
     };
 
-    private const string SystemInstructionText =
+    private static readonly string SystemInstructionText =
         "You are an expert academic assessment writer. Generate high-quality multiple-choice questions " +
         "as strict JSON matching the requested schema. Rules: each question must be clear and self-contained " +
-        "(max 1000 characters), have exactly 4 unique plain-text options (max 500 characters each), " +
+        $"(max {QuestionDetails.MaxTextLength} characters), have exactly 4 unique plain-text options (max {OptionRules.MaxTextLength} characters each), " +
         "and have exactly one option with isCorrect set to true. Do not prefix options with A/B/C/D or numbers.";
 
     private readonly HttpClient _httpClient;
@@ -125,12 +126,28 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
             {
                 temperature = 0.4,
                 responseMimeType = "application/json",
-                responseSchema = new
+                responseSchema = BuildResponseSchema()
+            }
+        };
+
+        return JsonSerializer.Serialize(body);
+    }
+
+    private static object BuildResponseSchema() => new
+    {
+        type = "OBJECT",
+        properties = new
+        {
+            questions = new
+            {
+                type = "ARRAY",
+                items = new
                 {
                     type = "OBJECT",
                     properties = new
                     {
-                        questions = new
+                        questionText = new { type = "STRING" },
+                        options = new
                         {
                             type = "ARRAY",
                             items = new
@@ -138,33 +155,19 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
                                 type = "OBJECT",
                                 properties = new
                                 {
-                                    questionText = new { type = "STRING" },
-                                    options = new
-                                    {
-                                        type = "ARRAY",
-                                        items = new
-                                        {
-                                            type = "OBJECT",
-                                            properties = new
-                                            {
-                                                text = new { type = "STRING" },
-                                                isCorrect = new { type = "BOOLEAN" }
-                                            },
-                                            required = new[] { "text", "isCorrect" }
-                                        }
-                                    }
+                                    text = new { type = "STRING" },
+                                    isCorrect = new { type = "BOOLEAN" }
                                 },
-                                required = new[] { "questionText", "options" }
+                                required = new[] { "text", "isCorrect" }
                             }
                         }
                     },
-                    required = new[] { "questions" }
+                    required = new[] { "questionText", "options" }
                 }
             }
-        };
-
-        return JsonSerializer.Serialize(body);
-    }
+        },
+        required = new[] { "questions" }
+    };
 
     private void EnsureSuccessStatus(HttpStatusCode statusCode, string responseBody)
     {
@@ -221,15 +224,9 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
 
     private static IReadOnlyList<GeneratedQuestionDraft> ParseDraftsFromResponse(string responseBody)
     {
-        GeminiEnvelope? envelope;
-        try
-        {
-            envelope = JsonSerializer.Deserialize<GeminiEnvelope>(responseBody, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            throw new AiGenerationFailedException("Gemini returned a response that could not be parsed.", ex);
-        }
+        var envelope = DeserializeOrThrow<GeminiEnvelope>(
+            responseBody,
+            "Gemini returned a response that could not be parsed.");
 
         var text = envelope?.Candidates?
             .FirstOrDefault()?
@@ -242,15 +239,9 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
             throw new AiGenerationFailedException("Gemini returned an empty or blocked response.");
 
         var json = StripCodeFences(text);
-        GeneratedBatchPayload? payload;
-        try
-        {
-            payload = JsonSerializer.Deserialize<GeneratedBatchPayload>(json, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            throw new AiGenerationFailedException("Gemini did not return valid question JSON.", ex);
-        }
+        var payload = DeserializeOrThrow<GeneratedBatchPayload>(
+            json,
+            "Gemini did not return valid question JSON.");
 
         if (payload?.Questions is null || payload.Questions.Count == 0)
             throw new AiGenerationFailedException("Gemini returned zero questions.");
@@ -262,6 +253,18 @@ public sealed class GeminiQuestionGenerator : IAiQuestionGenerator
                     .Select(o => new GeneratedOptionDraft(o?.Text ?? string.Empty, o?.IsCorrect ?? false))
                     .ToList()))
             .ToList();
+    }
+
+    private static T? DeserializeOrThrow<T>(string json, string errorMessage)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new AiGenerationFailedException(errorMessage, ex);
+        }
     }
 
     private static string StripCodeFences(string raw)

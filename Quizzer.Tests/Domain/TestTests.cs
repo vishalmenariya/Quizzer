@@ -13,9 +13,9 @@ public sealed class TestTests
     [Fact]
     public void Reschedule_ByCreatorBeforeStart_UpdatesSchedule()
     {
-        var teacher = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var test = CreateScheduledTest(teacher.Id);
-        var newSchedule = CreateScheduleStartingIn(hoursFromNow: 4);
+        var teacher = TestDataFactory.CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "SQL Fundamentals", _clock.UtcNow, "Normalization and Joins");
+        var newSchedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow, startInHours: 4);
 
         test.Reschedule(newSchedule, teacher, _clock.UtcNow);
 
@@ -25,10 +25,10 @@ public sealed class TestTests
     [Fact]
     public void Reschedule_ByAdminBeforeStart_UpdatesSchedule()
     {
-        var teacher = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var admin = CreateUser("Admin", "admin@quizzer.com", UserRole.Admin);
-        var test = CreateScheduledTest(teacher.Id);
-        var newSchedule = CreateScheduleStartingIn(hoursFromNow: 4);
+        var teacher = TestDataFactory.CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var admin = TestDataFactory.CreateUser("Admin", "admin@quizzer.com", UserRole.Admin, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "SQL Fundamentals", _clock.UtcNow, "Normalization and Joins");
+        var newSchedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow, startInHours: 4);
 
         test.Reschedule(newSchedule, admin, _clock.UtcNow);
 
@@ -38,10 +38,10 @@ public sealed class TestTests
     [Fact]
     public void Reschedule_ByDifferentTeacher_ThrowsUnauthorizedTestAccessException()
     {
-        var creator = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var otherTeacher = CreateUser("Bob", "bob@quizzer.com", UserRole.Teacher);
-        var test = CreateScheduledTest(creator.Id);
-        var newSchedule = CreateScheduleStartingIn(hoursFromNow: 4);
+        var creator = TestDataFactory.CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var otherTeacher = TestDataFactory.CreateUser("Bob", "bob@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(creator.Id, "SQL Fundamentals", _clock.UtcNow, "Normalization and Joins");
+        var newSchedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow, startInHours: 4);
 
         Assert.Throws<UnauthorizedTestAccessException>(() =>
             test.Reschedule(newSchedule, otherTeacher, _clock.UtcNow));
@@ -50,10 +50,10 @@ public sealed class TestTests
     [Fact]
     public void Reschedule_AfterTestStarted_ThrowsTestAlreadyStartedException()
     {
-        var teacher = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var test = CreateScheduledTest(teacher.Id);
+        var teacher = TestDataFactory.CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "SQL Fundamentals", _clock.UtcNow, "Normalization and Joins");
         _clock.AdvanceBy(TimeSpan.FromHours(1));
-        var newSchedule = CreateScheduleStartingIn(hoursFromNow: 4);
+        var newSchedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow, startInHours: 4);
 
         Assert.Throws<TestAlreadyStartedException>(() =>
             test.Reschedule(newSchedule, teacher, _clock.UtcNow));
@@ -62,33 +62,13 @@ public sealed class TestTests
     [Fact]
     public void AddQuestion_AfterTestStarted_ThrowsTestAlreadyStartedException()
     {
-        var teacher = CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher);
-        var test = CreateScheduledTest(teacher.Id);
+        var teacher = TestDataFactory.CreateUser("Alice", "alice@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "SQL Fundamentals", _clock.UtcNow, "Normalization and Joins");
         var details = new QuestionDetails(Guid.NewGuid(), "What is 3NF?", points: 2m);
         var question = Question.CreateManual(test.Id, details);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         Assert.Throws<TestAlreadyStartedException>(() =>
             test.AddQuestion(question, teacher, _clock.UtcNow));
-    }
-
-    private User CreateUser(string name, string email, UserRole role)
-    {
-        var registration = new UserRegistration(name, email, "hashed-password", role);
-        return new User(registration, _clock.UtcNow);
-    }
-
-    private Test CreateScheduledTest(Guid teacherId)
-    {
-        var metadata = new TestMetadata("SQL Fundamentals", "Normalization and Joins");
-        var schedule = CreateScheduleStartingIn(hoursFromNow: 1);
-        return new Test(metadata, teacherId, schedule, _clock.UtcNow);
-    }
-
-    private TestSchedule CreateScheduleStartingIn(int hoursFromNow)
-    {
-        var start = _clock.UtcNow.AddHours(hoursFromNow);
-        var window = new TimeWindow(start, start.AddHours(1));
-        return new TestSchedule(window, durationMinutes: 30, _clock.UtcNow);
     }
 }

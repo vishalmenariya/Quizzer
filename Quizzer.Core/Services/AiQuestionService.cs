@@ -40,14 +40,54 @@ public sealed class AiQuestionService : IAiQuestionService
         request.EnsureValid();
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "generate AI questions");
-        var test = await FindRequiredTestWithDetailsAsync(request.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, request.TestId);
         test.EnsureCanModify(actor, _clock.UtcNow);
 
-        var topic = await FindRequiredTopicAsync(request.TopicId);
+        var topic = await ServiceGuards.FindRequiredTopicAsync(_topics, request.TopicId);
         var prompt = new AiPromptSpec(topic.Name, request.Difficulty, request.Count, request.FocusArea);
 
         var drafts = await _generator.GenerateAsync(prompt, cancellationToken);
         return ValidateAndNormalizeDrafts(drafts, request.Count);
+    }
+
+    private static IReadOnlyList<GeneratedQuestionDraft> ValidateAndNormalizeDrafts(
+        IReadOnlyList<GeneratedQuestionDraft> rawDrafts,
+        int expectedCount)
+    {
+        if (rawDrafts is null || rawDrafts.Count == 0)
+            throw new AiGenerationFailedException("The AI provider returned no questions.");
+
+        var normalized = new List<GeneratedQuestionDraft>(rawDrafts.Count);
+        for (var i = 0; i < rawDrafts.Count; i++)
+            normalized.Add(NormalizeDraft(rawDrafts[i], i + 1));
+
+        if (normalized.Count != expectedCount)
+            throw new AiGenerationFailedException(
+                $"Expected {expectedCount} question(s), but the AI provider returned {normalized.Count}.");
+
+        return normalized;
+    }
+
+    private static GeneratedQuestionDraft NormalizeDraft(GeneratedQuestionDraft? draft, int draftNumber)
+    {
+        if (draft is null)
+            throw new AiGenerationFailedException($"AI response contained a null entry at draft {draftNumber}.");
+
+        try
+        {
+            draft.EnsureValid(draftNumber);
+        }
+        catch (InvalidQuestionException ex)
+        {
+            throw new AiGenerationFailedException($"AI generated an invalid question: {ex.Message}", ex);
+        }
+
+        var cleanOptions = draft.Options
+            .Select(o => new GeneratedOptionDraft(o.Text.Trim(), o.IsCorrect))
+            .ToList()
+            .AsReadOnly();
+
+        return new GeneratedQuestionDraft(draft.QuestionText.Trim(), cleanOptions);
     }
 
     public async Task<IReadOnlyList<Question>> SaveDraftsAsync(
@@ -58,11 +98,11 @@ public sealed class AiQuestionService : IAiQuestionService
         request.EnsureValid();
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "save AI-generated questions");
-        var test = await FindRequiredTestWithDetailsAsync(request.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, request.TestId);
         var now = _clock.UtcNow;
         test.EnsureCanModify(actor, now);
 
-        await FindRequiredTopicAsync(request.TopicId);
+        await ServiceGuards.FindRequiredTopicAsync(_topics, request.TopicId);
 
         var questions = BuildAiQuestions(test.Id, request);
         foreach (var question in questions)
@@ -81,56 +121,6 @@ public sealed class AiQuestionService : IAiQuestionService
         return questions;
     }
 
-    private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
-    {
-        return await _tests.FindByIdWithDetailsAsync(testId)
-            ?? throw new TestNotFoundException(testId);
-    }
-
-    private async Task<Topic> FindRequiredTopicAsync(Guid topicId)
-    {
-        return await _topics.FindByIdAsync(topicId)
-            ?? throw new TopicNotFoundException(topicId);
-    }
-
-    private static IReadOnlyList<GeneratedQuestionDraft> ValidateAndNormalizeDrafts(
-        IReadOnlyList<GeneratedQuestionDraft> rawDrafts,
-        int expectedCount)
-    {
-        if (rawDrafts is null || rawDrafts.Count == 0)
-            throw new AiGenerationFailedException("The AI provider returned no questions.");
-
-        var normalized = new List<GeneratedQuestionDraft>(rawDrafts.Count);
-        for (var i = 0; i < rawDrafts.Count; i++)
-        {
-            var draft = rawDrafts[i];
-            if (draft is null)
-                throw new AiGenerationFailedException($"AI response contained a null entry at draft {i + 1}.");
-
-            try
-            {
-                draft.EnsureValid(i + 1);
-            }
-            catch (InvalidQuestionException ex)
-            {
-                throw new AiGenerationFailedException($"AI generated an invalid question: {ex.Message}", ex);
-            }
-
-            var cleanOptions = draft.Options
-                .Select(o => new GeneratedOptionDraft(o.Text.Trim(), o.IsCorrect))
-                .ToList()
-                .AsReadOnly();
-
-            normalized.Add(new GeneratedQuestionDraft(draft.QuestionText.Trim(), cleanOptions));
-        }
-
-        if (normalized.Count != expectedCount)
-            throw new AiGenerationFailedException(
-                $"Expected {expectedCount} question(s), but the AI provider returned {normalized.Count}.");
-
-        return normalized;
-    }
-
     private static List<Question> BuildAiQuestions(Guid testId, SaveAiQuestionsRequest request)
     {
         var questions = new List<Question>(request.Drafts.Count);
@@ -139,16 +129,9 @@ public sealed class AiQuestionService : IAiQuestionService
         {
             var details = new QuestionDetails(request.TopicId, draft.QuestionText.Trim(), request.PointsPerQuestion);
             var question = Question.CreateAiGenerated(testId, details);
-
-            foreach (var optionDraft in draft.Options)
-            {
-                var text = optionDraft.Text.Trim();
-                var option = optionDraft.IsCorrect
-                    ? Option.CreateCorrect(question.Id, text)
-                    : Option.CreateIncorrect(question.Id, text);
-
-                question.AddOption(option);
-            }
+            QuestionFactory.AddOptions(
+                question,
+                draft.Options.Select(o => new OptionInput(o.Text, o.IsCorrect)));
 
             questions.Add(question);
         }

@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Enums;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Enums;
 
 namespace Quizzer.Core.ValueObjects;
 
@@ -16,24 +17,12 @@ public sealed record AiPromptSpec
         string? focusArea = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(topicName);
-
-        if (!Enum.IsDefined(difficulty))
-            throw new ArgumentOutOfRangeException(nameof(difficulty), "Invalid difficulty level.");
-
-        if (count is < 1 or > GenerateQuestionsRequest.MaxQuestionCount)
-            throw new ArgumentOutOfRangeException(
-                nameof(count),
-                $"Question count must be between 1 and {GenerateQuestionsRequest.MaxQuestionCount}.");
-
-        var trimmedFocus = string.IsNullOrWhiteSpace(focusArea) ? null : focusArea.Trim();
-        if (trimmedFocus is not null && trimmedFocus.Length > GenerateQuestionsRequest.MaxFocusAreaLength)
-            throw new ArgumentException(
-                $"Focus area cannot exceed {GenerateQuestionsRequest.MaxFocusAreaLength} characters.",
-                nameof(focusArea));
+        Guard.AgainstInvalidEnum(difficulty, "Invalid difficulty level.", nameof(difficulty));
+        Guard.AgainstOutOfRange(count, 1, GenerateQuestionsRequest.MaxQuestionCount, "Question count", nameof(count));
 
         TopicName = topicName.Trim();
         Difficulty = difficulty;
         Count = count;
-        FocusArea = trimmedFocus;
+        FocusArea = GenerateQuestionsRequest.NormalizeFocusArea(focusArea, nameof(focusArea));
     }
 }

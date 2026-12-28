@@ -13,9 +13,7 @@ public sealed record UserRegistration
     public UserRegistration(string name, string email, string passwordHash, UserRole role)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
-
-        if (!Enum.IsDefined(role))
-            throw new ArgumentOutOfRangeException(nameof(role), "Invalid user role.");
+        Guard.AgainstInvalidEnum(role, "Invalid user role.", nameof(role));
 
         Name = InputValidator.ValidateName(name);
         Email = InputValidator.ValidateAndNormalizeEmail(email);

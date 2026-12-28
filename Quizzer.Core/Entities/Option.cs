@@ -17,12 +17,11 @@ public sealed class Option
 
     private Option(Guid questionId, string optionText, bool isCorrect)
     {
-        if (questionId == Guid.Empty)
-            throw new ArgumentException("Question ID cannot be empty.", nameof(questionId));
+        Guard.AgainstEmpty(questionId, "Question ID", nameof(questionId));
 
         Id = Guid.NewGuid();
         QuestionId = questionId;
-        OptionText = InputValidator.ValidateRequiredText(optionText, maxLength: 500, nameof(optionText));
+        OptionText = InputValidator.ValidateRequiredText(optionText, OptionRules.MaxTextLength, nameof(optionText));
         IsCorrect = isCorrect;
     }
 
@@ -34,20 +33,5 @@ public sealed class Option
     public static Option CreateIncorrect(Guid questionId, string optionText)
     {
         return new Option(questionId, optionText, isCorrect: false);
-    }
-
-    public void UpdateText(string newText)
-    {
-        OptionText = InputValidator.ValidateRequiredText(newText, maxLength: 500, nameof(newText));
-    }
-
-    public void MarkAsCorrect()
-    {
-        IsCorrect = true;
-    }
-
-    public void MarkAsIncorrect()
-    {
-        IsCorrect = false;
     }
 }

@@ -87,8 +87,7 @@ public sealed class StudentTestServiceTests
     public async Task StartOrResumeAttemptAsync_EmptyTest_ThrowsTestNotAvailableException()
     {
         var (teacher, student) = await SeedTeacherAndStudentAsync();
-        var schedule = new TestSchedule(new TimeWindow(NowUtc.AddHours(1), NowUtc.AddHours(2)), 30, _clock.UtcNow);
-        var test = new Test(new TestMetadata("Empty Test"), teacher.Id, schedule, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, "Empty Test", NowUtc);
         await _tests.AddAsync(test);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
@@ -225,10 +224,7 @@ public sealed class StudentTestServiceTests
     public async Task SubmitAttemptAsync_ByDifferentStudent_ThrowsUnauthorizedAttemptAccessException()
     {
         var (teacher, student1) = await SeedTeacherAndStudentAsync();
-        var student2 = new User(
-            new UserRegistration("Student Two", "s2@quizzer.com", "HASH:Pass@1", UserRole.Student),
-            _clock.UtcNow);
-        await _users.AddAsync(student2);
+        var student2 = await TestDataFactory.SeedUserAsync(_users, "Student Two", "s2@quizzer.com", UserRole.Student, _clock.UtcNow);
 
         var test = await SeedTestWithQuestionsAsync(teacher);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
@@ -244,18 +240,15 @@ public sealed class StudentTestServiceTests
         var (teacher, student) = await SeedTeacherAndStudentAsync();
         var completedTest = await SeedTestWithQuestionsAsync(
             teacher,
-            new TimeWindow(NowUtc.AddMinutes(10), NowUtc.AddMinutes(40)),
-            durationMinutes: 15,
+            new TestSchedule(new TimeWindow(NowUtc.AddMinutes(10), NowUtc.AddMinutes(40)), 15, _clock.UtcNow),
             title: "Completed Quiz");
         var liveTest = await SeedTestWithQuestionsAsync(
             teacher,
-            new TimeWindow(NowUtc.AddHours(1), NowUtc.AddHours(2)),
-            durationMinutes: 30,
+            TestDataFactory.CreateFutureSchedule(NowUtc),
             title: "Live Quiz");
         var scheduledTest = await SeedTestWithQuestionsAsync(
             teacher,
-            new TimeWindow(NowUtc.AddHours(3), NowUtc.AddHours(4)),
-            durationMinutes: 30,
+            TestDataFactory.CreateFutureSchedule(NowUtc, startInHours: 3),
             title: "Scheduled Quiz");
 
         _clock.AdvanceBy(TimeSpan.FromHours(1));
@@ -271,6 +264,16 @@ public sealed class StudentTestServiceTests
         Assert.Equal(AttemptStatus.AutoSubmitted, session.Attempt.Status);
         Assert.Equal(scheduledTest.Id, listings[1].TestId);
         Assert.Null(listings[1].AttemptStatus);
+    }
+
+    [Fact]
+    public async Task GetAvailableTestsAsync_DeactivatedStudent_ThrowsAccountDeactivatedException()
+    {
+        var (_, student) = await SeedTeacherAndStudentAsync();
+        student.Deactivate();
+
+        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
+            _service.GetAvailableTestsAsync(student.Id));
     }
 
     [Fact]
@@ -314,58 +317,23 @@ public sealed class StudentTestServiceTests
 
     private async Task<(User Teacher, User Student)> SeedTeacherAndStudentAsync()
     {
-        var teacher = new User(
-            new UserRegistration("Teacher One", "t@quizzer.com", "HASH:Pass@1", UserRole.Teacher),
-            _clock.UtcNow);
-        var student = new User(
-            new UserRegistration("Student One", "s@quizzer.com", "HASH:Pass@1", UserRole.Student),
-            _clock.UtcNow);
-        await _users.AddAsync(teacher);
-        await _users.AddAsync(student);
+        var teacher = await TestDataFactory.SeedUserAsync(_users, "Teacher One", "t@quizzer.com", UserRole.Teacher, _clock.UtcNow);
+        var student = await TestDataFactory.SeedUserAsync(_users, "Student One", "s@quizzer.com", UserRole.Student, _clock.UtcNow);
         return (teacher, student);
     }
 
-    private Task<Test> SeedTestWithQuestionsAsync(User teacher)
-    {
-        return SeedTestWithQuestionsAsync(
-            teacher,
-            new TimeWindow(NowUtc.AddHours(1), NowUtc.AddHours(2)),
-            durationMinutes: 30,
-            title: "C# Quiz");
-    }
+    private Task<Test> SeedTestWithQuestionsAsync(User teacher) =>
+        SeedTestWithQuestionsAsync(teacher, TestDataFactory.CreateFutureSchedule(NowUtc), "C# Quiz");
 
-    private async Task<Test> SeedTestWithQuestionsAsync(
-        User teacher,
-        TimeWindow window,
-        int durationMinutes,
-        string title)
+    private async Task<Test> SeedTestWithQuestionsAsync(User teacher, TestSchedule schedule, string title)
     {
         var topic = new Topic("C#", _clock.UtcNow);
-        var schedule = new TestSchedule(window, durationMinutes, _clock.UtcNow);
-        var test = new Test(new TestMetadata(title), teacher.Id, schedule, _clock.UtcNow);
+        var test = TestDataFactory.CreateScheduledTest(teacher.Id, title, _clock.UtcNow, schedule: schedule);
 
-        var q1 = Question.CreateManual(test.Id, new QuestionDetails(topic.Id, "Q1?", 2m));
-        q1.AddOption(Option.CreateCorrect(q1.Id, "Right 1"));
-        q1.AddOption(Option.CreateIncorrect(q1.Id, "Wrong 1"));
-
-        var q2 = Question.CreateManual(test.Id, new QuestionDetails(topic.Id, "Q2?", 3m));
-        q2.AddOption(Option.CreateCorrect(q2.Id, "Right 2"));
-        q2.AddOption(Option.CreateIncorrect(q2.Id, "Wrong 2"));
-
-        test.AddQuestion(q1, teacher, _clock.UtcNow);
-        test.AddQuestion(q2, teacher, _clock.UtcNow);
+        test.AddQuestion(TestDataFactory.CreateManualQuestion(test.Id, topic.Id, "Q1?", 2m, "Right 1", "Wrong 1"), teacher, _clock.UtcNow);
+        test.AddQuestion(TestDataFactory.CreateManualQuestion(test.Id, topic.Id, "Q2?", 3m, "Right 2", "Wrong 2"), teacher, _clock.UtcNow);
 
         await _tests.AddAsync(test);
         return test;
-    }
-
-    [Fact]
-    public async Task GetAvailableTestsAsync_DeactivatedStudent_ThrowsAccountDeactivatedException()
-    {
-        var (_, student) = await SeedTeacherAndStudentAsync();
-        student.Deactivate();
-
-        await Assert.ThrowsAsync<AccountDeactivatedException>(() =>
-            _service.GetAvailableTestsAsync(student.Id));
     }
 }

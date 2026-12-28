@@ -52,14 +52,11 @@ public sealed class InMemoryAuditLogRepository : IAuditLogRepository
     private async Task<IReadOnlyList<AuditLog>> HydrateAndTakeAsync(IEnumerable<AuditLog> logs)
     {
         var list = logs.ToList();
-        var actorProperty = typeof(AuditLog).GetProperty(nameof(AuditLog.Actor))!;
-
-        foreach (var log in list.Where(l => l.ActorId.HasValue))
-        {
-            var actor = await _users.FindByIdAsync(log.ActorId!.Value);
-            if (actor is not null)
-                actorProperty.SetValue(log, actor);
-        }
+        await NavigationHydrator.SetAsync(
+            list,
+            nameof(AuditLog.Actor),
+            l => l.ActorId,
+            id => _users.FindByIdAsync(id));
 
         return list;
     }

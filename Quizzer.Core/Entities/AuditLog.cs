@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.ValueObjects;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.ValueObjects;
 
 namespace Quizzer.Core.Entities;
 
@@ -33,6 +34,7 @@ public sealed class AuditLog
 
     public static AuditLog ForUser(Guid actorId, AuditEvent auditEvent, DateTime timestampUtc)
     {
+        Guard.AgainstEmpty(actorId, "Actor ID", nameof(actorId));
         return new AuditLog(actorId, auditEvent, timestampUtc);
     }
 

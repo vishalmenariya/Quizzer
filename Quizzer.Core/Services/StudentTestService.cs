@@ -50,10 +50,10 @@ public sealed class StudentTestService : IStudentTestService
 
     public async Task<StudentAttemptSession> StartOrResumeAttemptAsync(Guid studentId, Guid testId)
     {
-        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         var student = await ServiceGuards.FindAuthorizedStudentAsync(_users, studentId, "take tests");
-        var test = await FindRequiredTestWithDetailsAsync(testId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, testId);
         var existing = await _attempts.FindByTestAndStudentAsync(testId, student.Id);
 
         if (existing is not null)
@@ -70,7 +70,7 @@ public sealed class StudentTestService : IStudentTestService
         var attempt = await FindOwnedAttemptAsync(student.Id, request.AttemptId);
         attempt.EnsureInProgress();
 
-        var test = await FindRequiredTestWithDetailsAsync(attempt.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, attempt.TestId);
         var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
         var now = _clock.UtcNow;
 
@@ -98,14 +98,14 @@ public sealed class StudentTestService : IStudentTestService
         var attempt = await FindOwnedAttemptAsync(student.Id, attemptId);
         attempt.EnsureInProgress();
 
-        var test = await FindRequiredTestWithDetailsAsync(attempt.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, attempt.TestId);
         var deadline = test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
         var now = _clock.UtcNow;
 
         if (now > deadline)
         {
             await _autoSubmitter.AutoSubmitAsync(attempt, test, deadline);
-            return BuildSummary(attempt, test);
+            return ResultAnalytics.BuildAttemptSummary(attempt, test);
         }
 
         var finalScore = test.CalculateScore(attempt);
@@ -116,7 +116,7 @@ public sealed class StudentTestService : IStudentTestService
             student.Id,
             new AuditEvent(AuditActions.AttemptSubmitted, nameof(TestAttempt), attempt.Id, $"TestId: {test.Id}, Score: {finalScore}"));
 
-        return BuildSummary(attempt, test);
+        return ResultAnalytics.BuildAttemptSummary(attempt, test);
     }
 
     public async Task<IReadOnlyList<AttemptSummary>> GetStudentAttemptsAsync(Guid studentId)
@@ -126,7 +126,7 @@ public sealed class StudentTestService : IStudentTestService
 
         return attempts
             .OrderByDescending(a => a.StartedAtUtc)
-            .Select(a => BuildSummary(a, a.Test))
+            .Select(a => ResultAnalytics.BuildAttemptSummary(a, a.Test))
             .ToList();
     }
 
@@ -169,31 +169,13 @@ public sealed class StudentTestService : IStudentTestService
         Guid studentId)
     {
         var attempts = await _attempts.GetByStudentIdAsync(studentId);
-        var now = _clock.UtcNow;
-        var finalizedCount = 0;
-
-        foreach (var attempt in attempts.Where(a => a.Status == AttemptStatus.InProgress))
-        {
-            var deadline = attempt.Test.Schedule.CalculateEffectiveDeadline(attempt.StartedAtUtc);
-            if (now <= deadline)
-                continue;
-
-            await _autoSubmitter.AutoSubmitAsync(attempt, attempt.Test, deadline);
-            finalizedCount++;
-        }
-
+        var finalizedCount = await _autoSubmitter.SyncExpiredForStudentAsync(attempts);
         return (attempts, finalizedCount);
-    }
-
-    private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
-    {
-        return await _tests.FindByIdWithDetailsAsync(testId)
-            ?? throw new TestNotFoundException(testId);
     }
 
     private async Task<TestAttempt> FindOwnedAttemptAsync(Guid studentId, Guid attemptId)
     {
-        ServiceGuards.EnsureNotEmpty(attemptId, "Attempt ID", nameof(attemptId));
+        Guard.AgainstEmpty(attemptId, "Attempt ID", nameof(attemptId));
 
         var attempt = await _attempts.FindByIdWithAnswersAsync(attemptId)
             ?? throw new AttemptNotFoundException(attemptId);
@@ -219,7 +201,6 @@ public sealed class StudentTestService : IStudentTestService
 
     private static StudentTestListingItem MapListingItem(Test test, DateTime nowUtc, TestAttempt? attempt)
     {
-        var totalPoints = test.Questions.Sum(q => q.Points);
         var attemptScore = attempt is not null && attempt.Status != AttemptStatus.InProgress
             ? attempt.Score
             : (decimal?)null;
@@ -233,7 +214,7 @@ public sealed class StudentTestService : IStudentTestService
             test.Schedule.EndTimeUtc,
             test.Schedule.DurationMinutes,
             test.Questions.Count,
-            totalPoints,
+            test.GetTotalPoints(),
             attempt?.Status,
             attemptScore,
             attempt?.Id);
@@ -262,24 +243,7 @@ public sealed class StudentTestService : IStudentTestService
             attempt,
             test.Title,
             effectiveDeadlineUtc,
-            test.Questions.Sum(q => q.Points),
+            test.GetTotalPoints(),
             questions);
-    }
-
-    private static AttemptSummary BuildSummary(TestAttempt attempt, Test test)
-    {
-        var answeredCount = attempt.Answers.Count(a => a.SelectedOptionId.HasValue);
-
-        return new AttemptSummary(
-            attempt.Id,
-            test.Id,
-            test.Title,
-            attempt.Status,
-            attempt.Score,
-            test.Questions.Sum(q => q.Points),
-            attempt.StartedAtUtc,
-            attempt.SubmittedAtUtc,
-            answeredCount,
-            test.Questions.Count);
     }
 }

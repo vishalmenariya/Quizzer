@@ -29,51 +29,27 @@ public sealed class UserRepository : IUserRepository
         return _db.Users.AnyAsync(u => u.Email == normalizedEmail);
     }
 
-    public async Task<IReadOnlyList<User>> GetAllAsync()
-    {
-        return await _db.Users
-            .AsNoTracking()
-            .OrderBy(u => u.Name)
-            .ThenBy(u => u.Email)
-            .ToListAsync();
-    }
+    public async Task<IReadOnlyList<User>> GetAllAsync() =>
+        await OrderedReadOnlyUsers().ToListAsync();
 
-    public async Task<IReadOnlyList<User>> GetActiveAsync()
-    {
-        return await _db.Users
-            .AsNoTracking()
-            .Where(u => u.IsActive)
-            .OrderBy(u => u.Name)
-            .ThenBy(u => u.Email)
-            .ToListAsync();
-    }
+    public async Task<IReadOnlyList<User>> GetActiveAsync() =>
+        await OrderedReadOnlyUsers().Where(u => u.IsActive).ToListAsync();
 
-    public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role)
-    {
-        return await _db.Users
-            .AsNoTracking()
-            .Where(u => u.Role == role)
-            .OrderBy(u => u.Name)
-            .ThenBy(u => u.Email)
-            .ToListAsync();
-    }
+    public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role) =>
+        await OrderedReadOnlyUsers().Where(u => u.Role == role).ToListAsync();
 
     public Task<int> CountActiveByRoleAsync(UserRole role)
     {
         return _db.Users.CountAsync(u => u.Role == role && u.IsActive);
     }
 
-    public async Task AddAsync(User user)
-    {
-        await _db.Users.AddAsync(user);
-        await _db.SaveChangesAsync();
-    }
+    public Task AddAsync(User user) => _db.SaveAddedAsync(user);
 
-    public async Task UpdateAsync(User user)
-    {
-        if (_db.Entry(user).State == EntityState.Detached)
-            _db.Users.Update(user);
+    public Task UpdateAsync(User user) => _db.SaveUpdatedAsync(user);
 
-        await _db.SaveChangesAsync();
-    }
+    private IQueryable<User> OrderedReadOnlyUsers() =>
+        _db.Users
+            .AsNoTracking()
+            .OrderBy(u => u.Name)
+            .ThenBy(u => u.Email);
 }

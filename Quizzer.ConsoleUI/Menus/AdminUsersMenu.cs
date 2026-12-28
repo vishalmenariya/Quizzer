@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-using Quizzer.ConsoleUI.Helpers;
-using Quizzer.Core.Common;
+﻿using Quizzer.ConsoleUI.Helpers;
 using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Interfaces;
@@ -21,7 +19,7 @@ public sealed class AdminUsersMenu
     {
         while (true)
         {
-            ConsolePrompt.PrintHeader($"MANAGE USERS & ROLES - {admin.Name}");
+            ConsoleOutput.PrintHeader($"MANAGE USERS & ROLES - {admin.Name}");
             Console.WriteLine("1. List All Users");
             Console.WriteLine("2. List Active Users");
             Console.WriteLine("3. Filter Users by Role");
@@ -31,7 +29,7 @@ public sealed class AdminUsersMenu
             Console.WriteLine("7. Deactivate User");
             Console.WriteLine("0. Back");
 
-            var choice = ConsolePrompt.ReadLine("Select an option");
+            var choice = ConsoleInput.ReadLine("Select an option");
             switch (choice)
             {
                 case "1":
@@ -58,7 +56,7 @@ public sealed class AdminUsersMenu
                 case "0":
                     return;
                 default:
-                    ConsolePrompt.PrintError("Invalid option.");
+                    ConsoleOutput.PrintError("Invalid option.");
                     break;
             }
         }
@@ -66,37 +64,36 @@ public sealed class AdminUsersMenu
 
     private async Task ListAllUsersAsync(User admin)
     {
-        ConsolePrompt.PrintHeader("ALL USERS");
+        ConsoleOutput.PrintHeader("ALL USERS");
         var users = await _adminUserService.GetAllUsersAsync(admin.Id);
         PrintUsers(users, admin.Id);
     }
 
     private async Task ListActiveUsersAsync(User admin)
     {
-        ConsolePrompt.PrintHeader("ACTIVE USERS");
+        ConsoleOutput.PrintHeader("ACTIVE USERS");
         var users = await _adminUserService.GetActiveUsersAsync(admin.Id);
         PrintUsers(users, admin.Id);
     }
 
     private async Task FilterByRoleAsync(User admin)
     {
-        ConsolePrompt.PrintCancelHint();
+        ConsoleOutput.PrintFormHeader("FILTER USERS BY ROLE");
         var role = ReadRoleSelection("Select role to filter");
         if (!role.HasValue)
             return;
 
-        ConsolePrompt.PrintHeader($"{role.Value.ToString().ToUpperInvariant()} USERS");
+        ConsoleOutput.PrintHeader($"{role.Value.ToString().ToUpperInvariant()} USERS");
         var users = await _adminUserService.GetUsersByRoleAsync(admin.Id, role.Value);
         PrintUsers(users, admin.Id);
     }
 
     private async Task CreateUserAsync(User admin)
     {
-        ConsolePrompt.PrintHeader("CREATE USER ACCOUNT");
-        ConsolePrompt.PrintCancelHint();
+        ConsoleOutput.PrintFormHeader("CREATE USER ACCOUNT");
 
-        var name = ConsolePrompt.ReadValidated("Full name", v => InputValidator.ValidateName(v));
-        var email = ConsolePrompt.ReadValidated("Email", v => InputValidator.ValidateAndNormalizeEmail(v));
+        var name = ConsolePrompt.ReadName();
+        var email = ConsolePrompt.ReadEmail();
         var password = ConsolePrompt.ReadNewPassword();
         var role = ReadRoleSelection("Assign role");
         if (!role.HasValue)
@@ -104,12 +101,11 @@ public sealed class AdminUsersMenu
 
         var request = new RegisterUserRequest(name, email, password, role.Value);
         var created = await _adminUserService.CreateUserAsync(admin.Id, request);
-        ConsolePrompt.PrintSuccess($"Created {created.Role} account for {created.Name} ({created.Email}).");
+        ConsoleOutput.PrintSuccess($"Created {created.Role} account for {created.Name} ({created.Email}).");
     }
 
     private async Task ChangeRoleAsync(User admin)
     {
-        ConsolePrompt.PrintCancelHint();
         var target = await SelectUserAsync(admin, "SELECT USER TO CHANGE ROLE");
         if (target is null)
             return;
@@ -118,46 +114,38 @@ public sealed class AdminUsersMenu
         if (!newRole.HasValue)
             return;
 
-        if (!ConsolePrompt.ReadConfirmation($"Change {target.Email} from {target.Role} to {newRole.Value}?"))
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
+        if (!ConsolePrompt.ConfirmAction($"Change {target.Email} from {target.Role} to {newRole.Value}?"))
             return;
-        }
 
         var updated = await _adminUserService.ChangeUserRoleAsync(
             adminId: admin.Id,
             targetUserId: target.Id,
             newRole: newRole.Value);
 
-        ConsolePrompt.PrintSuccess($"{updated.Email} is now {updated.Role}.");
+        ConsoleOutput.PrintSuccess($"{updated.Email} is now {updated.Role}.");
     }
 
     private async Task ActivateUserAsync(User admin)
     {
-        ConsolePrompt.PrintCancelHint();
         var target = await SelectUserAsync(admin, "SELECT USER TO ACTIVATE");
         if (target is null)
             return;
 
         await _adminUserService.ActivateUserAsync(adminId: admin.Id, targetUserId: target.Id);
-        ConsolePrompt.PrintSuccess($"{target.Email} is now active.");
+        ConsoleOutput.PrintSuccess($"{target.Email} is now active.");
     }
 
     private async Task DeactivateUserAsync(User admin)
     {
-        ConsolePrompt.PrintCancelHint();
         var target = await SelectUserAsync(admin, "SELECT USER TO DEACTIVATE");
         if (target is null)
             return;
 
-        if (!ConsolePrompt.ReadConfirmation($"Deactivate {target.Email}? They will be blocked from signing in."))
-        {
-            ConsolePrompt.PrintInfo("Cancelled.");
+        if (!ConsolePrompt.ConfirmAction($"Deactivate {target.Email}? They will be blocked from signing in."))
             return;
-        }
 
         await _adminUserService.DeactivateUserAsync(adminId: admin.Id, targetUserId: target.Id);
-        ConsolePrompt.PrintSuccess($"{target.Email} has been deactivated.");
+        ConsoleOutput.PrintSuccess($"{target.Email} has been deactivated.");
     }
 
     private async Task<AdminUserView?> SelectUserAsync(User admin, string header)
@@ -165,14 +153,12 @@ public sealed class AdminUsersMenu
         var users = await _adminUserService.GetAllUsersAsync(admin.Id);
         if (users.Count == 0)
         {
-            ConsolePrompt.PrintInfo("No users found.");
+            ConsoleOutput.PrintInfo("No users found.");
             return null;
         }
 
-        ConsolePrompt.PrintHeader(header);
-        PrintUsers(users, admin.Id);
-        var index = ConsolePrompt.ReadIndexInRange("User number (0 to cancel)", 0, users.Count);
-        return index == 0 ? null : users[index - 1];
+        ConsoleOutput.PrintFormHeader(header);
+        return ConsolePrompt.SelectOrCancel(users, "User", (u, n) => PrintUserRow(u, n, admin.Id));
     }
 
     private static UserRole? ReadRoleSelection(string prompt)
@@ -197,17 +183,19 @@ public sealed class AdminUsersMenu
     {
         if (users.Count == 0)
         {
-            ConsolePrompt.PrintInfo("No matching users.");
+            ConsoleOutput.PrintInfo("No matching users.");
             return;
         }
 
         for (var i = 0; i < users.Count; i++)
-        {
-            var u = users[i];
-            var status = u.IsActive ? "Active" : "Inactive";
-            var selfTag = u.Id == currentAdminId ? " <-- You" : string.Empty;
-            var createdLocal = u.CreatedAtUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
-            Console.WriteLine($"{i + 1}. {u.Name} | {u.Email} | {u.Role} | {status} | Joined: {createdLocal}{selfTag}");
-        }
+            PrintUserRow(users[i], i + 1, currentAdminId);
+    }
+
+    private static void PrintUserRow(AdminUserView user, int number, Guid currentAdminId)
+    {
+        var status = user.IsActive ? "Active" : "Inactive";
+        var selfTag = user.Id == currentAdminId ? " <-- You" : string.Empty;
+        var createdLocal = ConsoleFormat.FormatLocalDateTime(user.CreatedAtUtc);
+        Console.WriteLine($"{number}. {user.Name} | {user.Email} | {user.Role} | {status} | Joined: {createdLocal}{selfTag}");
     }
 }

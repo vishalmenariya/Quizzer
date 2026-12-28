@@ -31,8 +31,7 @@ public sealed class TeacherAiQuestionsMenu
 
     private async Task GenerateAndReviewFlowAsync(User teacher)
     {
-        ConsolePrompt.PrintHeader($"GENERATE QUESTIONS WITH AI - {teacher.Name}");
-        ConsolePrompt.PrintCancelHint();
+        ConsoleOutput.PrintFormHeader($"GENERATE QUESTIONS WITH AI - {teacher.Name}");
 
         var test = await SelectEditableTestAsync(teacher);
         if (test is null)
@@ -60,14 +59,14 @@ public sealed class TeacherAiQuestionsMenu
             FocusArea = focusArea
         };
 
-        ConsolePrompt.PrintInfo($"Generating {count} {difficulty} question(s) for '{topic.Name}'...");
+        ConsoleOutput.PrintInfo($"Generating {count} {difficulty} question(s) for '{topic.Name}'...");
         var drafts = await _aiService.GenerateDraftsAsync(teacher.Id, request);
 
         PrintDrafts(drafts, topic.Name, points);
         var selectedDrafts = SelectDraftsToSave(drafts);
         if (selectedDrafts is null || selectedDrafts.Count == 0)
         {
-            ConsolePrompt.PrintInfo("Drafts discarded. Nothing was saved.");
+            ConsoleOutput.PrintInfo("Drafts discarded. Nothing was saved.");
             return;
         }
 
@@ -80,7 +79,7 @@ public sealed class TeacherAiQuestionsMenu
         };
 
         var saved = await _aiService.SaveDraftsAsync(teacher.Id, saveRequest);
-        ConsolePrompt.PrintSuccess($"Saved {saved.Count} AI-generated question(s) to '{test.Title}'.");
+        ConsoleOutput.PrintSuccess($"Saved {saved.Count} AI-generated question(s) to '{test.Title}'.");
     }
 
     private async Task<Test?> SelectEditableTestAsync(User teacher)
@@ -93,20 +92,16 @@ public sealed class TeacherAiQuestionsMenu
 
         if (editable.Count == 0)
         {
-            ConsolePrompt.PrintInfo("You have no upcoming, non-archived tests available for new questions.");
+            ConsoleOutput.PrintInfo("You have no upcoming, non-archived tests available for new questions.");
             return null;
         }
 
         Console.WriteLine("Upcoming Tests:");
-        for (var i = 0; i < editable.Count; i++)
-        {
-            var t = editable[i];
-            var startLocal = t.Schedule.StartTimeUtc.ToLocalTime().ToString(ConsolePrompt.DateTimeFormat, CultureInfo.InvariantCulture);
-            Console.WriteLine($"{i + 1}. {t.Title} | Starts: {startLocal} | {t.Questions.Count} Qs");
-        }
-
-        var index = ConsolePrompt.ReadIndexInRange("Test number (0 to cancel)", 0, editable.Count);
-        return index == 0 ? null : editable[index - 1];
+        return ConsolePrompt.SelectOrCancel(
+            editable,
+            "Test",
+            (t, n) => Console.WriteLine(
+                $"{n}. {t.Title} | Starts: {ConsoleFormat.FormatLocalDateTime(t.Schedule.StartTimeUtc)} | {t.Questions.Count} Qs"));
     }
 
     private async Task<Topic?> SelectTopicAsync()
@@ -114,16 +109,15 @@ public sealed class TeacherAiQuestionsMenu
         var topics = await _testService.GetTopicsAsync();
         if (topics.Count == 0)
         {
-            ConsolePrompt.PrintError("No topics found. Create a topic first under 'Manage Tests & Manual Questions'.");
+            ConsoleOutput.PrintError("No topics found. Create a topic first under 'Manage Tests & Manual Questions'.");
             return null;
         }
 
         Console.WriteLine("Topics:");
-        for (var i = 0; i < topics.Count; i++)
-            Console.WriteLine($"{i + 1}. {topics[i].Name}");
-
-        var index = ConsolePrompt.ReadIndexInRange("Topic number (0 to cancel)", 0, topics.Count);
-        return index == 0 ? null : topics[index - 1];
+        return ConsolePrompt.SelectOrCancel(
+            topics,
+            "Topic",
+            (t, n) => Console.WriteLine($"{n}. {t.Name}"));
     }
 
     private static QuestionDifficulty ReadDifficulty()
@@ -141,14 +135,32 @@ public sealed class TeacherAiQuestionsMenu
     {
         while (true)
         {
-            var raw = ConsolePrompt.ReadOptionalTrimmed(
+            var raw = ConsoleInput.ReadOptionalTrimmed(
                 $"Focus area / subtopics (optional, Enter to skip, max {GenerateQuestionsRequest.MaxFocusAreaLength} chars)");
 
             if (raw is null || raw.Length <= GenerateQuestionsRequest.MaxFocusAreaLength)
                 return raw;
 
-            ConsolePrompt.PrintError(
+            ConsoleOutput.PrintError(
                 $"Focus area cannot exceed {GenerateQuestionsRequest.MaxFocusAreaLength} characters.");
+        }
+    }
+
+    private static void PrintDrafts(
+        IReadOnlyList<GeneratedQuestionDraft> drafts,
+        string topicName,
+        decimal points)
+    {
+        ConsoleOutput.PrintHeader($"PREVIEW: {drafts.Count} GENERATED DRAFT(S) ({topicName}, {points:0.##} pts each)");
+        for (var i = 0; i < drafts.Count; i++)
+        {
+            var draft = drafts[i];
+            Console.WriteLine($"{i + 1}. [AI] {draft.QuestionText}");
+            foreach (var opt in draft.Options)
+            {
+                var marker = opt.IsCorrect ? "[*]" : "[ ]";
+                Console.WriteLine($"   {marker} {opt.Text}");
+            }
         }
     }
 
@@ -175,47 +187,32 @@ public sealed class TeacherAiQuestionsMenu
     {
         while (true)
         {
-            var raw = ConsolePrompt.ReadRequired($"Draft numbers to save (e.g. 1, 3; range 1-{drafts.Count})");
-            var tokens = raw.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var indices = new SortedSet<int>();
-            var allValid = tokens.Length > 0;
-
-            foreach (var token in tokens)
-            {
-                if (int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)
-                    && num >= 1 && num <= drafts.Count)
-                {
-                    indices.Add(num - 1);
-                }
-                else
-                {
-                    allValid = false;
-                    break;
-                }
-            }
-
-            if (allValid)
+            var raw = ConsoleInput.ReadRequired($"Draft numbers to save (e.g. 1, 3; range 1-{drafts.Count})");
+            if (TryParseDraftIndices(raw, drafts.Count, out var indices))
                 return indices.Select(i => drafts[i]).ToList();
 
-            ConsolePrompt.PrintError($"Enter valid whole numbers between 1 and {drafts.Count}, separated by commas.");
+            ConsoleOutput.PrintError($"Enter valid whole numbers between 1 and {drafts.Count}, separated by commas.");
         }
     }
 
-    private static void PrintDrafts(
-        IReadOnlyList<GeneratedQuestionDraft> drafts,
-        string topicName,
-        decimal points)
+    private static bool TryParseDraftIndices(string raw, int maxCount, out SortedSet<int> indices)
     {
-        ConsolePrompt.PrintHeader($"PREVIEW: {drafts.Count} GENERATED DRAFT(S) ({topicName}, {points:0.##} pts each)");
-        for (var i = 0; i < drafts.Count; i++)
+        indices = new SortedSet<int>();
+        var tokens = raw.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
+            return false;
+
+        foreach (var token in tokens)
         {
-            var draft = drafts[i];
-            Console.WriteLine($"{i + 1}. [AI] {draft.QuestionText}");
-            foreach (var opt in draft.Options)
+            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)
+                || num < 1 || num > maxCount)
             {
-                var marker = opt.IsCorrect ? "[*]" : "[ ]";
-                Console.WriteLine($"   {marker} {opt.Text}");
+                return false;
             }
+
+            indices.Add(num - 1);
         }
+
+        return true;
     }
 }

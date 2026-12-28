@@ -82,10 +82,10 @@ public sealed class TeacherTestService : ITeacherTestService
 
     public async Task<Test> GetTestDetailsAsync(Guid actorId, Guid testId)
     {
-        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "view test details");
-        var test = await FindRequiredTestWithDetailsAsync(testId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, testId);
         test.EnsureCanViewDetails(actor);
 
         return test;
@@ -96,7 +96,7 @@ public sealed class TeacherTestService : ITeacherTestService
         ArgumentNullException.ThrowIfNull(request);
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "update tests");
-        var test = await FindRequiredTestAsync(request.TestId);
+        var test = await ServiceGuards.FindRequiredTestAsync(_tests, request.TestId);
 
         test.UpdateMetadata(request.Metadata, actor, _clock.UtcNow);
         await _tests.UpdateAsync(test);
@@ -111,7 +111,7 @@ public sealed class TeacherTestService : ITeacherTestService
         ArgumentNullException.ThrowIfNull(request);
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "reschedule tests");
-        var test = await FindRequiredTestAsync(request.TestId);
+        var test = await ServiceGuards.FindRequiredTestAsync(_tests, request.TestId);
         var now = _clock.UtcNow;
 
         EnsureScheduleIsInFuture(request.NewSchedule, now);
@@ -125,10 +125,10 @@ public sealed class TeacherTestService : ITeacherTestService
 
     public async Task ArchiveTestAsync(Guid actorId, Guid testId)
     {
-        ServiceGuards.EnsureNotEmpty(testId, "Test ID", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "archive tests");
-        var test = await FindRequiredTestAsync(testId);
+        var test = await ServiceGuards.FindRequiredTestAsync(_tests, testId);
 
         var wasArchived = test.IsArchived;
         test.Archive(actor, _clock.UtcNow);
@@ -147,10 +147,11 @@ public sealed class TeacherTestService : ITeacherTestService
         ArgumentNullException.ThrowIfNull(request);
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "add questions");
-        var test = await FindRequiredTestWithDetailsAsync(request.TestId);
-        await EnsureTopicExistsAsync(request.Details.TopicId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, request.TestId);
+        await ServiceGuards.FindRequiredTopicAsync(_topics, request.Details.TopicId);
 
-        var question = BuildManualQuestion(test.Id, request.Details, request.Options);
+        var question = Question.CreateManual(test.Id, request.Details);
+        QuestionFactory.AddOptions(question, request.Options);
         test.AddQuestion(question, actor, _clock.UtcNow);
         await _tests.AddQuestionAsync(question);
 
@@ -170,8 +171,8 @@ public sealed class TeacherTestService : ITeacherTestService
         ArgumentNullException.ThrowIfNull(request);
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "update questions");
-        var test = await FindRequiredTestWithDetailsAsync(request.TestId);
-        await EnsureTopicExistsAsync(request.Details.TopicId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, request.TestId);
+        await ServiceGuards.FindRequiredTopicAsync(_topics, request.Details.TopicId);
 
         var question = test.UpdateQuestionDetails(
             request.QuestionId,
@@ -195,7 +196,7 @@ public sealed class TeacherTestService : ITeacherTestService
         ArgumentNullException.ThrowIfNull(request);
 
         var actor = await ServiceGuards.FindAuthorizedStaffAsync(_users, actorId, "remove questions");
-        var test = await FindRequiredTestWithDetailsAsync(request.TestId);
+        var test = await ServiceGuards.FindRequiredTestWithDetailsAsync(_tests, request.TestId);
 
         var removedQuestion = test.RemoveQuestion(request.QuestionId, actor, _clock.UtcNow);
         await _tests.RemoveQuestionAsync(removedQuestion);
@@ -203,41 +204,6 @@ public sealed class TeacherTestService : ITeacherTestService
         await _audit.RecordUserActionAsync(
             actor.Id,
             new AuditEvent(AuditActions.QuestionRemoved, nameof(Question), removedQuestion.Id, $"TestId: {test.Id}"));
-    }
-
-    private async Task<Test> FindRequiredTestAsync(Guid testId)
-    {
-        return await _tests.FindByIdAsync(testId)
-            ?? throw new TestNotFoundException(testId);
-    }
-
-    private async Task<Test> FindRequiredTestWithDetailsAsync(Guid testId)
-    {
-        return await _tests.FindByIdWithDetailsAsync(testId)
-            ?? throw new TestNotFoundException(testId);
-    }
-
-    private async Task EnsureTopicExistsAsync(Guid topicId)
-    {
-        if (await _topics.FindByIdAsync(topicId) is null)
-            throw new TopicNotFoundException(topicId);
-    }
-
-    private static Question BuildManualQuestion(
-        Guid testId,
-        QuestionDetails details,
-        IReadOnlyList<OptionInput> options)
-    {
-        var question = Question.CreateManual(testId, details);
-        foreach (var input in options)
-        {
-            var option = input.IsCorrect
-                ? Option.CreateCorrect(question.Id, input.Text)
-                : Option.CreateIncorrect(question.Id, input.Text);
-            question.AddOption(option);
-        }
-
-        return question;
     }
 
     private static void EnsureScheduleIsInFuture(TestSchedule schedule, DateTime currentUtc)

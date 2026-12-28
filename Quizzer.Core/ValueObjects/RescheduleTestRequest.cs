@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Entities;
 
 namespace Quizzer.Core.ValueObjects;
 
@@ -9,8 +10,7 @@ public sealed record RescheduleTestRequest
 
     public RescheduleTestRequest(Guid testId, TestSchedule newSchedule)
     {
-        if (testId == Guid.Empty)
-            throw new ArgumentException("Test ID cannot be empty.", nameof(testId));
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
 
         ArgumentNullException.ThrowIfNull(newSchedule);
 

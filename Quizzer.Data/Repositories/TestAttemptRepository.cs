@@ -49,39 +49,11 @@ public sealed class TestAttemptRepository : ITestAttemptRepository
             .ToListAsync();
     }
 
-    public async Task AddAsync(TestAttempt attempt)
-    {
-        ArgumentNullException.ThrowIfNull(attempt);
+    public Task AddAsync(TestAttempt attempt) => _db.SaveAddedAsync(attempt);
 
-        _db.TestAttempts.Add(attempt);
-        await _db.SaveChangesAsync();
-    }
+    public Task UpdateAsync(TestAttempt attempt) => _db.SaveUpdatedAsync(attempt);
 
-    public async Task UpdateAsync(TestAttempt attempt)
-    {
-        ArgumentNullException.ThrowIfNull(attempt);
+    public Task AddAnswerAsync(StudentAnswer answer) => _db.SaveAddedAsync(answer);
 
-        if (_db.Entry(attempt).State == EntityState.Detached)
-            _db.TestAttempts.Update(attempt);
-
-        await _db.SaveChangesAsync();
-    }
-
-    public async Task AddAnswerAsync(StudentAnswer answer)
-    {
-        ArgumentNullException.ThrowIfNull(answer);
-
-        _db.StudentAnswers.Add(answer);
-        await _db.SaveChangesAsync();
-    }
-
-    public async Task UpdateAnswerAsync(StudentAnswer answer)
-    {
-        ArgumentNullException.ThrowIfNull(answer);
-
-        if (_db.Entry(answer).State == EntityState.Detached)
-            _db.StudentAnswers.Update(answer);
-
-        await _db.SaveChangesAsync();
-    }
+    public Task UpdateAnswerAsync(StudentAnswer answer) => _db.SaveUpdatedAsync(answer);
 }

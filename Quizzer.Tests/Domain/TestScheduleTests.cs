@@ -42,7 +42,7 @@ public sealed class TestScheduleTests
     [Fact]
     public void DetermineStatusAt_BeforeStart_ReturnsScheduled()
     {
-        var schedule = CreateUpcomingSchedule();
+        var schedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow);
 
         var status = schedule.DetermineStatusAt(_clock.UtcNow);
 
@@ -52,7 +52,7 @@ public sealed class TestScheduleTests
     [Fact]
     public void DetermineStatusAt_WithinWindow_ReturnsLive()
     {
-        var schedule = CreateUpcomingSchedule();
+        var schedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow);
         _clock.AdvanceBy(TimeSpan.FromHours(1));
 
         var status = schedule.DetermineStatusAt(_clock.UtcNow);
@@ -63,7 +63,7 @@ public sealed class TestScheduleTests
     [Fact]
     public void DetermineStatusAt_AfterEnd_ReturnsCompleted()
     {
-        var schedule = CreateUpcomingSchedule();
+        var schedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow);
         _clock.AdvanceBy(TimeSpan.FromHours(3));
 
         var status = schedule.DetermineStatusAt(_clock.UtcNow);
@@ -74,7 +74,7 @@ public sealed class TestScheduleTests
     [Fact]
     public void CalculateEffectiveDeadline_WhenDurationFitsInWindow_ReturnsDurationDeadline()
     {
-        var schedule = CreateUpcomingSchedule();
+        var schedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow);
         var attemptStartedAt = schedule.StartTimeUtc.AddMinutes(10);
 
         var deadline = schedule.CalculateEffectiveDeadline(attemptStartedAt);
@@ -85,18 +85,11 @@ public sealed class TestScheduleTests
     [Fact]
     public void CalculateEffectiveDeadline_WhenDurationExceedsWindow_CapsAtEndTime()
     {
-        var schedule = CreateUpcomingSchedule();
+        var schedule = TestDataFactory.CreateFutureSchedule(_clock.UtcNow);
         var attemptStartedAt = schedule.EndTimeUtc.AddMinutes(-10);
 
         var deadline = schedule.CalculateEffectiveDeadline(attemptStartedAt);
 
         Assert.Equal(schedule.EndTimeUtc, deadline);
-    }
-
-    private TestSchedule CreateUpcomingSchedule()
-    {
-        var start = _clock.UtcNow.AddHours(1);
-        var window = new TimeWindow(start, start.AddHours(1));
-        return new TestSchedule(window, durationMinutes: 30, _clock.UtcNow);
     }
 }

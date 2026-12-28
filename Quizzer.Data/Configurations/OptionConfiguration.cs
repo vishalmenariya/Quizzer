@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Quizzer.Core.Common;
 using Quizzer.Core.Entities;
 
 namespace Quizzer.Data.Configurations;
@@ -13,7 +14,7 @@ public sealed class OptionConfiguration : IEntityTypeConfiguration<Option>
 
         builder.Property(o => o.OptionText)
             .IsRequired()
-            .HasMaxLength(500);
+            .HasMaxLength(OptionRules.MaxTextLength);
 
         builder.Property(o => o.IsCorrect)
             .IsRequired();

@@ -1,4 +1,5 @@
-﻿using Quizzer.Core.Entities;
+﻿using Quizzer.Core.Common;
+using Quizzer.Core.Entities;
 using Quizzer.Core.Enums;
 using Quizzer.Core.Exceptions;
 using Quizzer.Core.Interfaces;
@@ -7,19 +8,13 @@ namespace Quizzer.Core.Services;
 
 internal static class ServiceGuards
 {
-    public static void EnsureNotEmpty(Guid id, string label, string paramName)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException($"{label} cannot be empty.", paramName);
-    }
-
     public static async Task<User> FindActiveUserAsync(
         IUserRepository users,
         Guid userId,
         string idLabel = "User ID",
         string paramName = "userId")
     {
-        EnsureNotEmpty(userId, idLabel, paramName);
+        Guard.AgainstEmpty(userId, idLabel, paramName);
 
         var user = await users.FindByIdAsync(userId)
             ?? throw new UserNotFoundException(userId);
@@ -64,5 +59,29 @@ internal static class ServiceGuards
             throw new UnauthorizedRoleException(user.Role, action);
 
         return user;
+    }
+
+    public static async Task<Test> FindRequiredTestAsync(ITestRepository tests, Guid testId)
+    {
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
+
+        return await tests.FindByIdAsync(testId)
+            ?? throw new TestNotFoundException(testId);
+    }
+
+    public static async Task<Test> FindRequiredTestWithDetailsAsync(ITestRepository tests, Guid testId)
+    {
+        Guard.AgainstEmpty(testId, "Test ID", nameof(testId));
+
+        return await tests.FindByIdWithDetailsAsync(testId)
+            ?? throw new TestNotFoundException(testId);
+    }
+
+    public static async Task<Topic> FindRequiredTopicAsync(ITopicRepository topics, Guid topicId)
+    {
+        Guard.AgainstEmpty(topicId, "Topic ID", nameof(topicId));
+
+        return await topics.FindByIdAsync(topicId)
+            ?? throw new TopicNotFoundException(topicId);
     }
 }

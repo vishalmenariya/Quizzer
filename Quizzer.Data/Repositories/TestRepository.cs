@@ -63,31 +63,11 @@ public sealed class TestRepository : ITestRepository
             .ToListAsync();
     }
 
-    public async Task AddAsync(Test test)
-    {
-        ArgumentNullException.ThrowIfNull(test);
+    public Task AddAsync(Test test) => _db.SaveAddedAsync(test);
 
-        _db.Tests.Add(test);
-        await _db.SaveChangesAsync();
-    }
+    public Task UpdateAsync(Test test) => _db.SaveUpdatedAsync(test);
 
-    public async Task UpdateAsync(Test test)
-    {
-        ArgumentNullException.ThrowIfNull(test);
-
-        if (_db.Entry(test).State == EntityState.Detached)
-            _db.Tests.Update(test);
-
-        await _db.SaveChangesAsync();
-    }
-
-    public async Task AddQuestionAsync(Question question)
-    {
-        ArgumentNullException.ThrowIfNull(question);
-
-        _db.Questions.Add(question);
-        await _db.SaveChangesAsync();
-    }
+    public Task AddQuestionAsync(Question question) => _db.SaveAddedAsync(question);
 
     public async Task AddQuestionsAsync(IReadOnlyCollection<Question> questions)
     {

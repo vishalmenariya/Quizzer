@@ -26,14 +26,11 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
     public async Task<IReadOnlyList<TestAttempt>> GetByStudentIdAsync(Guid studentId)
     {
         var results = _attempts.Where(a => a.StudentId == studentId).ToList();
-        var testProperty = typeof(TestAttempt).GetProperty(nameof(TestAttempt.Test))!;
-
-        foreach (var attempt in results)
-        {
-            var test = await _tests.FindByIdWithDetailsAsync(attempt.TestId);
-            if (test is not null)
-                testProperty.SetValue(attempt, test);
-        }
+        await NavigationHydrator.SetAsync(
+            results,
+            nameof(TestAttempt.Test),
+            a => (Guid?)a.TestId,
+            id => _tests.FindByIdWithDetailsAsync(id));
 
         return results;
     }
@@ -41,15 +38,13 @@ public sealed class InMemoryTestAttemptRepository : ITestAttemptRepository
     public async Task<IReadOnlyList<TestAttempt>> GetByTestIdAsync(Guid testId)
     {
         var results = _attempts.Where(a => a.TestId == testId).ToList();
-        if (_users is null)
-            return results;
-
-        var studentProperty = typeof(TestAttempt).GetProperty(nameof(TestAttempt.Student))!;
-        foreach (var attempt in results)
+        if (_users is not null)
         {
-            var student = await _users.FindByIdAsync(attempt.StudentId);
-            if (student is not null)
-                studentProperty.SetValue(attempt, student);
+            await NavigationHydrator.SetAsync(
+                results,
+                nameof(TestAttempt.Student),
+                a => (Guid?)a.StudentId,
+                id => _users.FindByIdAsync(id));
         }
 
         return results;
